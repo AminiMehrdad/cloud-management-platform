@@ -59,7 +59,7 @@ React calls Django REST APIs under `/api/v1/` through a dedicated API client. Pr
 
 PHP calls the documented Django HTTP APIs and uses body token delivery. `X-Token-Delivery: body` is required on login, refresh, and logout, as defined in `docs/api/API-CONTRACT.md`. It is not required on ordinary protected Customer or Service API requests. PHP uses TLS outside local development. PHP maps Django errors to safe PHP responses and does not independently verify JWTs in version 1.
 
-The public API surface of the PHP service itself is not defined by this architecture. PHP remains a client of documented Django APIs until a later explicit decision.
+The PHP service exposes a small public API documented in `docs/api/PHP-SERVICE.md`: get a customer by ID, list that customer's services, and change a service status. Incoming requests require `X-API-Key`. PHP authenticates to Django with environment credentials and keeps the refresh token server-side. PHP validates IDs and bodies before calling Django and does not construct SQL.
 
 ### Django API to PostgreSQL
 
@@ -426,7 +426,7 @@ These items remain open. This document does not choose them.
 5. JWT library choice.
 6. Exact Django table names for refresh-token families.
 7. Exact CSRF cookie issuance mechanism and whether cookie-mode login CSRF is enforced in the first backend phase.
-8. Public API surface of the PHP service, beyond its role as a Django client.
+8. Additional PHP endpoints beyond the customer lookup, customer service list, and service status operations in `docs/api/PHP-SERVICE.md`.
 9. Whether Django readiness should require Redis.
 10. Database role design and connection-pool sizing.
 11. Monitoring, tracing, and error-reporting tools.
@@ -469,7 +469,7 @@ These files were not modified when this architecture document was created. They 
 
 ### `.env.example`
 
-- Change `VITE_API_BASE_URL` and `PHP_DJANGO_API_BASE_URL` to the `/api/v1/` base URL required by the API contract.
+- Change `VITE_API_BASE_URL` to the `/api/v1/` base URL required by the API contract. `PHP_DJANGO_API_BASE_URL` already uses `/api/v1`.
 - Align `VITE_GO_HEALTH_API_URL` with the approved Go health endpoints when that example URL is updated.
 - Add any later publisher configuration variables only when Docker and backend implementation define them. Do not invent those names here.
 

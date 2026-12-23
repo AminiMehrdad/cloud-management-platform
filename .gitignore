@@ -42,9 +42,11 @@ bin/
 coverage.out
 
 # PHP
-/vendor/
+vendor/
 .phpunit.cache/
 .php-cs-fixer.cache
+services/php-service/var/*
+!services/php-service/var/.gitkeep
 
 # IDE
 .idea/
