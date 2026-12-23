@@ -2,7 +2,7 @@
 
 A monorepo for a cloud service and customer management platform.
 
-> **Status:** Initial repository configuration only. Application services, database schemas, and Docker configurations have not been implemented yet.
+> **Status:** Django backend APIs and the Go health service are implemented for local development. Docker, React, PHP, and CI remain planned.
 
 ## Project Purpose
 
@@ -65,6 +65,17 @@ cloud-management-platform/
 - Backend secrets must never be exposed to React, including Django secret keys, database credentials, broker passwords, and token signing keys.
 - JWT signing and verification must be configured explicitly on the backend. Token lifetimes alone are not a signing configuration.
 - Django remains the owner of `Customer` and `Service` business data. Other services must not independently modify Django-owned records.
+
+## Local Go Service
+
+```bash
+cd services/go-service
+export GO_SERVICE_PORT=8081
+export GO_SERVICE_RABBITMQ_URL='amqp://guest:guest@localhost:5672/'
+go run ./cmd/server
+```
+
+Health checks are available at `http://localhost:8081/health/live/`, `http://localhost:8081/health/ready/`, and `http://localhost:8081/health/`.
 
 ## Planned Development Stages
 
