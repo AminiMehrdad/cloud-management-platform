@@ -1,8 +1,10 @@
 # Architecture
 
-This document records the approved version 1 architecture of the Cloud Management Platform. It is documentation only. Application services, Docker configuration, migrations, and event publishers have not been implemented yet.
+This document records the version 1 architecture of the Cloud Management Platform.
 
-Approved REST behavior is defined in `docs/api/API-CONTRACT.md`. The currently documented initial PostgreSQL schema is defined in `docs/database.md`. Event payload fields and queue names will be defined later in `docs/events.md`. Until that file exists, this document records architectural event rules only.
+Approved REST behavior is defined in `docs/api/API-CONTRACT.md`. The PostgreSQL schema is defined in `docs/database.md`. The PHP service public API is defined in `docs/api/PHP-SERVICE.md`. Event payload fields and queue names belong in `docs/events.md`. Until that file exists, this document records architectural event rules only.
+
+Django APIs, the React frontend, the Go health service, and the PHP Django client are implemented for local development. Docker, the RabbitMQ consumer path, and CI remain later work.
 
 ## 1. System overview
 
@@ -89,9 +91,7 @@ External monitors call the approved Go health endpoints described in section 9.
 
 ## 4. Authentication and authorization
 
-Django owns JWT issuance and validation. Signing keys stay in backend environment variables. PHP and Go must not independently verify JWTs in version 1.
-
-The JWT library is not selected by this document.
+Django owns JWT issuance and validation. Django issues and verifies JWTs with PyJWT and HS256. Signing keys stay in backend environment variables. PHP and Go must not independently verify JWTs in version 1.
 
 ### Application roles
 
@@ -116,9 +116,7 @@ Refresh rotation, reuse detection, logout, CSRF, and client single-flight refres
 
 ## 5. Transactional Outbox design
 
-Version 1 uses a Transactional Outbox so a committed status change is not lost if RabbitMQ is temporarily unavailable.
-
-`docs/database.md` still describes the Outbox as a future decision. This architecture approves the Outbox for version 1. `docs/database.md` must be updated later before implementation. That update is listed in section 15. This document does not change the database design file.
+Version 1 uses a Transactional Outbox so a committed status change is not lost if RabbitMQ is temporarily unavailable. The Outbox table is documented in `docs/database.md`.
 
 ### When an Outbox record is written
 
@@ -152,7 +150,7 @@ The database history remains the audit record. The event is a notification, not 
 
 ### Outbox record requirements
 
-The Outbox table is a Django-owned PostgreSQL table. Exact table and column names will be finalized when `docs/database.md` is updated. At minimum, each record must store:
+The Outbox table is the Django-owned PostgreSQL table `outbox_events`. Each record stores:
 
 - a unique event identifier used for idempotent consumption
 - the event type, currently only `service.status_changed`
@@ -328,24 +326,48 @@ or, when unready:
 
 These Go paths are independent of the Django `/api/v1/` contract.
 
-## 10. Scalability and reliability
+## 10. Scalability, isolation, and slow requests
 
-About 100,000 customers is a modest PostgreSQL workload if queries are indexed and paginated. Sharding, extra databases, and additional brokers are not required for version 1.
+### 100,000 customers
+
+About 100,000 customers is a modest PostgreSQL workload if queries are indexed and paginated. Sharding, extra databases, and additional brokers are not required for version 1. Details are in `docs/database.md`.
 
 - List APIs use `page` and `page_size`. The default is 20 and the maximum is 50.
-- Indexes recommended in `docs/database.md` cover the current lookup, filter, and sort paths. After the Outbox is added to that document, pending-record lookup must be indexed as well.
-- List and detail queries must avoid N+1 loading, using `select_related` where appropriate.
-- Redis cache remains optional and short-lived.
-- Connections need explicit timeouts. Connection-pool sizing is not decided here.
-- Event publication is handled by the Outbox publisher. Event consumption is handled by Go. The REST path does not wait for Go.
+- Current indexes cover customer, service, nested service-list, history, and pending Outbox lookup paths.
+- List and detail queries use `select_related` for related customer, service type, and history actor rows.
+- Redis caches customer detail, service detail, and service types for 60 seconds and falls back to PostgreSQL if Redis is unavailable.
+- The REST path does not wait for RabbitMQ publication or Go consumption.
 
-If an API response is slow:
+### Preventing one customer from seeing another customer's data
 
-1. Inspect request duration, HTTP status, and request ID in structured logs.
-2. Check slow PostgreSQL queries and index use.
-3. Check for N+1 queries and oversized pages.
-4. Check Redis cache behavior and connection errors if caching is enabled.
-5. If an event is late, inspect Outbox pending backlog, publisher confirms, and RabbitMQ queue depth separately from the REST path.
+Customers do not sign in. There is no customer portal and no customer credential that could be reused against another customer's records.
+
+Protection is enforced as follows:
+
+- Unauthenticated requests to Customer and Service APIs return `401`.
+- Django checks the panel-user role on every protected endpoint. Viewer is read-only. Frontend checks are not sufficient.
+- A customer or service is loaded by the ID in the path. A missing ID returns `404`.
+- `GET /api/v1/customers/{customer_id}/services/` filters `services.customer_id` in SQL. It does not return another customer's services.
+- Cache keys include the resource ID, for example `customer:detail:{id}` and `service:detail:{id}`.
+- PHP validates IDs before calling Django and does not query PostgreSQL.
+- Version 1 panel users operate against the full directory according to role. Customer-to-customer login isolation is therefore achieved by giving customers no login and by never treating a client-supplied customer identity as authorization.
+
+If customers later receive their own accounts, Django must add customer-scoped authorization so one customer account cannot read another customer's ID.
+
+### Diagnosing a slow API request
+
+If some API requests become slow:
+
+1. Identify the slow method, path, status code, and duration from the client or reverse-proxy timing.
+2. Reproduce the same request against Django and, if the caller is PHP or React, determine whether the delay is in that client or in Django.
+3. Inspect Django logs for the request. Do not log tokens, passwords, or unnecessary personal data.
+4. Check PostgreSQL for slow queries and confirm the expected indexes are used, for example with `EXPLAIN`.
+5. Check for N+1 queries, missing `select_related`, and `page_size` above the allowed maximum.
+6. Check Redis latency, timeouts, and error fallback. A cache outage should increase database reads, not fail the request.
+7. Check whether the slow path is a write that waits on row locks, such as a status change using `SELECT ... FOR UPDATE`.
+8. If the complaint is a late status event rather than a slow HTTP response, inspect Outbox pending backlog, publisher confirms, and RabbitMQ queue depth separately from the REST path.
+
+Request IDs are recommended for correlating those logs. They are not required to start this diagnosis.
 
 ## 11. Security boundaries
 
@@ -386,6 +408,7 @@ No monitoring, tracing, or error-reporting product is selected by this document.
 - React and PHP use documented Django APIs. Go and PHP must not modify Django-owned tables.
 - REST is used for synchronous communication. RabbitMQ is used for asynchronous events.
 - The REST contract in `docs/api/API-CONTRACT.md` is approved.
+- Django issues and verifies JWTs with PyJWT and HS256.
 - Status changes use a transaction and `SELECT ... FOR UPDATE`.
 - A no-op status update writes no history.
 - Transactional Outbox is approved for version 1.
@@ -410,7 +433,7 @@ No monitoring, tracing, or error-reporting product is selected by this document.
 
 These items are recommended, not newly invented product requirements:
 
-- Optional short-lived Redis caching for customer details or the service-type catalog.
+- Short-lived Redis caching for customer details, service details, and the service-type catalog, with PostgreSQL fallback.
 - CSRF protection on cookie-mode login, as already noted in the API contract.
 - Request IDs, separate liveness and readiness, and Outbox or queue monitoring after implementation.
 - Durable queues, persistent messages, consumer retry, and dead-letter handling, with exact names deferred to `docs/events.md`.
@@ -419,64 +442,32 @@ These items are recommended, not newly invented product requirements:
 
 These items remain open. This document does not choose them.
 
-1. Exact Outbox table and column names, to be recorded in `docs/database.md`.
-2. Outbox published-record retention policy.
-3. Publisher batch size, publish timeout, and retry interval.
-4. Final `service.status_changed` payload, event version, queue names, retry limits, and dead-letter names. Those belong in `docs/events.md`.
-5. JWT library choice.
-6. Exact Django table names for refresh-token families.
-7. Exact CSRF cookie issuance mechanism and whether cookie-mode login CSRF is enforced in the first backend phase.
-8. Additional PHP endpoints beyond the customer lookup, customer service list, and service status operations in `docs/api/PHP-SERVICE.md`.
-9. Whether Django readiness should require Redis.
-10. Database role design and connection-pool sizing.
-11. Monitoring, tracing, and error-reporting tools.
-12. Production deployment, domains, TLS termination, and production secrets.
-13. Remaining API implementation details already listed in `docs/api/API-CONTRACT.md` section 16.
-14. Go idempotency storage technology and schema. Go must not use Django-owned tables for processed event identifiers. This document does not select a database or add a new infrastructure service.
+1. Outbox published-record retention policy.
+2. Publisher batch size, publish timeout, and retry interval.
+3. Final `service.status_changed` payload, event version, queue names, retry limits, and dead-letter names. Those belong in `docs/events.md`.
+4. Exact CSRF cookie issuance mechanism and whether cookie-mode login CSRF is enforced.
+5. Additional PHP endpoints beyond the customer lookup, customer service list, and service status operations in `docs/api/PHP-SERVICE.md`.
+6. Whether Django readiness should require Redis.
+7. Database role design and connection-pool sizing.
+8. Monitoring, tracing, and error-reporting tools.
+9. Production deployment, domains, TLS termination, and production secrets.
+10. Remaining API implementation details already listed in `docs/api/API-CONTRACT.md` section 16.
+11. Go idempotency storage technology and schema. Go must not use Django-owned tables for processed event identifiers. This document does not select a database or add a new infrastructure service.
 
 ## 14. Related contracts
 
 - `AGENTS.md`
 - `docs/api/API-CONTRACT.md`
+- `docs/api/PHP-SERVICE.md`
 - `docs/database.md`
 - `.env.example` for current example ports and token lifetimes
 - `docs/events.md` will become the authoritative event contract when it is created
 
-## 15. Required future documentation updates
+## 15. Remaining documentation
 
-These files were not modified when this architecture document was created. They need later updates so the repository stays consistent.
-
-### `docs/database.md`
-
-- Add the approved Outbox table to the version 1 schema.
-- Remove or revise the statement that Transactional Outbox is only a future consideration.
-- Document the pending-record index and the rule that a status change, history insert, and Outbox insert share one transaction.
-- Clarify that `service_status_history.changed_by_id` is nullable only after a later user deletion, while API writes must set the authenticated user.
-- Keep RabbitMQ events described as notifications, not as a replacement for history.
-
-### `docs/PROJECT-ROADMAP.md`
-
-- Update the current status. The roadmap still says `docs/database.md` and the API contract are absent.
-- Record that `docs/architecture.md` now exists after this file is added.
-- Add remaining work for the Outbox table, the `outbox-publisher` process, and the approved Go health endpoints.
-- Keep `docs/events.md` as a remaining deliverable.
-
-### `README.md`
-
-- Replace the initial-configuration status with the current documentation status.
-- Align service communication with this architecture: React and PHP call Django, Django writes the Outbox, the publisher sends events to RabbitMQ, and Go consumes them.
-- Mention the approved Go health endpoints after the README is updated.
-
-### `.env.example`
-
-- Change `VITE_API_BASE_URL` to the `/api/v1/` base URL required by the API contract. `PHP_DJANGO_API_BASE_URL` already uses `/api/v1`.
-- Align `VITE_GO_HEALTH_API_URL` with the approved Go health endpoints when that example URL is updated.
-- Add any later publisher configuration variables only when Docker and backend implementation define them. Do not invent those names here.
-
-### Documents that still need to be created
+These documents are still outstanding:
 
 - `docs/events.md`
 - `docs/api/openapi.yaml`
 - `docs/security.md`
 - `docs/testing.md`
-- Architecture decision records under `docs/decisions/` if later decisions need a separate record
