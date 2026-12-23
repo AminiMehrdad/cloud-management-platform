@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>سرویس جدید | پنل رسپینا</title>
+    <link rel="stylesheet" href="./design.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <img src="./assets/logo.svg" alt="لوگوی رسپینا" />
+        <nav class="nav">
+          <a href="./customers.html">مشتری‌ها</a>
+          <a class="active" href="./services.html">سرویس‌ها</a>
+          <a href="./index.html">فهرست طراحی</a>
+        </nav>
+        <div class="sidebar-foot">ایجاد سرویس، ردیف اولیه تاریخچه وضعیت را هم ثبت می‌کند.</div>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div>
+            <h1>ایجاد سرویس</h1>
+            <p>تخصیص سرویس ابری به یک مشتری موجود</p>
+          </div>
+        </div>
+        <section class="card">
+          <form class="form">
+            <label>نام سرویس<input type="text" placeholder="sara-vps-01" /></label>
+            <label>
+              مشتری
+              <select>
+                <option>سارا نوری · ۱۰۱</option>
+                <option>رضا محمدی · ۱۰۲</option>
+              </select>
+            </label>
+            <label>
+              نوع سرویس
+              <select>
+                <option>VPS</option>
+                <option>Cloud Server</option>
+              </select>
+            </label>
+            <label>
+              وضعیت اولیه
+              <select>
+                <option>فعال</option>
+                <option>تعلیق‌شده</option>
+              </select>
+            </label>
+            <label>تاریخ ایجاد<input type="date" /></label>
+            <div class="actions">
+              <a class="btn btn-primary" href="./service-detail.html">ثبت سرویس</a>
+              <a class="btn btn-ghost" href="./services.html">انصراف</a>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

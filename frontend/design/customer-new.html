@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>مشتری جدید | پنل رسپینا</title>
+    <link rel="stylesheet" href="./design.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <img src="./assets/logo.svg" alt="لوگوی رسپینا" />
+        <nav class="nav">
+          <a class="active" href="./customers.html">مشتری‌ها</a>
+          <a href="./services.html">سرویس‌ها</a>
+          <a href="./index.html">فهرست طراحی</a>
+        </nav>
+        <div class="sidebar-foot">ایجاد مشتری فقط برای Admin و Manager مجاز است.</div>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div>
+            <h1>ایجاد مشتری</h1>
+            <p>ثبت مشخصات مشتری سازمانی پیش از تخصیص سرویس</p>
+          </div>
+          <div class="user-chip"><span class="avatar">م</span> مینا رحیمی</div>
+        </div>
+        <section class="card">
+          <form class="form">
+            <label>نام<input type="text" placeholder="سارا" /></label>
+            <label>نام خانوادگی<input type="text" placeholder="نوری" /></label>
+            <label>ایمیل<input type="email" placeholder="sara.nouri@example.com" /><span class="hint">ایمیل باید یکتا باشد و به حروف کوچک ذخیره می‌شود.</span></label>
+            <label>شماره تلفن<input type="tel" placeholder="+989120000000" /></label>
+            <label>تاریخ ثبت<input type="date" /></label>
+            <div class="actions">
+              <a class="btn btn-primary" href="./customer-detail.html">ثبت مشتری</a>
+              <a class="btn btn-ghost" href="./customers.html">انصراف</a>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
