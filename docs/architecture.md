@@ -50,4 +50,5 @@ Customers do not sign in. Only authenticated panel users can call Customer and S
 ## Related documents
 
 - `docs/database.md`
+- `docs/performance-100k.md`
 - `README.md`

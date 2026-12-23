@@ -45,7 +45,7 @@ export function deleteCustomer(customerId: number): Promise<null> {
 
 export function listCustomerServices(
   customerId: number,
-  query: { page?: number; page_size?: number } = {},
+  query: { page?: number; page_size?: number; status?: Service["status"] } = {},
 ): Promise<Paginated<Service>> {
   return apiRequest(`/v1/customers/${customerId}/services/${toQuery(query)}`);
 }

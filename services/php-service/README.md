@@ -24,6 +24,8 @@ Load values from the environment. Do not commit real credentials.
 
 PHP authenticates to Django with `POST /api/v1/auth/login/` and `X-Token-Delivery: body`. Refresh tokens stay in a local file under `var/` and are never returned to callers.
 
+`PHP_DJANGO_USERNAME` and `PHP_DJANGO_PASSWORD` must be a real Django panel user. The placeholder values in `.env.example` will not log in. After creating that user, recreate the PHP container so it picks up the new environment.
+
 ## Run
 
 ```bash

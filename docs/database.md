@@ -57,4 +57,6 @@ service_types 1 ──── * services
 - Related customer and service-type rows are loaded with `select_related`.
 - Redis caches customer detail, service detail, and the service-type catalog for a short TTL.
 
+The local Compose stack gives PostgreSQL 256 MiB of shared memory. A full list scan of 100,000 customers and 100,000 services failed at the container default of 64 MiB. Details are in `docs/performance-100k.md`.
+
 Sharding or extra databases are not required for this volume.
