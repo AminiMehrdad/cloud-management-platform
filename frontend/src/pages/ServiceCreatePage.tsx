@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { listCustomers } from "../api/customers";
+import { getCustomer, listCustomers } from "../api/customers";
 import { ApiError, fieldErrors, toUserMessage } from "../api/errors";
 import { createService, listServiceTypes } from "../api/services";
 import { PageState } from "../components/PageState";
@@ -13,8 +13,13 @@ export function ServiceCreatePage() {
   const [searchParams] = useSearchParams();
   const presetCustomerId = Number(searchParams.get("customer_id") || 0);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const selectedCustomerRef = useRef<Customer | null>(null);
+  const skipInitialSearch = useRef(true);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchingCustomers, setSearchingCustomers] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -27,16 +32,28 @@ export function ServiceCreatePage() {
   });
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setCustomerSearch(customerQuery.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [customerQuery]);
+
+  useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(null);
       try {
-        const [customerPayload, typePayload] = await Promise.all([
+        const [customerPayload, typePayload, presetCustomer] = await Promise.all([
           listCustomers({ page_size: 50, ordering: "last_name" }),
           listServiceTypes(),
+          presetCustomerId > 0 ? getCustomer(presetCustomerId) : Promise.resolve(null),
         ]);
         if (!cancelled) {
-          setCustomers(customerPayload.results);
+          const nextCustomers = [...customerPayload.results];
+          if (presetCustomer && !nextCustomers.some((item) => item.id === presetCustomer.id)) {
+            nextCustomers.unshift(presetCustomer);
+          }
+          setCustomers(nextCustomers);
+          selectedCustomerRef.current = presetCustomer;
           setServiceTypes(typePayload.results);
           setValues((current) => ({
             ...current,
@@ -57,7 +74,49 @@ export function ServiceCreatePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [presetCustomerId]);
+
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+    if (customerSearch === "" && skipInitialSearch.current) {
+      skipInitialSearch.current = false;
+      return;
+    }
+    skipInitialSearch.current = false;
+    let cancelled = false;
+    async function searchCustomers() {
+      setSearchingCustomers(true);
+      try {
+        const customerPayload = await listCustomers({
+          page_size: 50,
+          ordering: "last_name",
+          search: customerSearch || undefined,
+        });
+        if (!cancelled) {
+          const keep = selectedCustomerRef.current;
+          const nextCustomers = [...customerPayload.results];
+          if (keep && !nextCustomers.some((item) => item.id === keep.id)) {
+            nextCustomers.unshift(keep);
+          }
+          setCustomers(nextCustomers);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(toUserMessage(error));
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchingCustomers(false);
+        }
+      }
+    }
+    void searchCustomers();
+    return () => {
+      cancelled = true;
+    };
+  }, [customerSearch, loading]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,12 +165,28 @@ export function ServiceCreatePage() {
               {errors.name ? <span className="field-error">{errors.name}</span> : null}
             </label>
             <label>
+              جستجوی مشتری
+              <input
+                type="search"
+                value={customerQuery}
+                onChange={(event) => setCustomerQuery(event.target.value)}
+                placeholder="نام یا ایمیل مشتری"
+              />
+              <span className="hint">
+                {searchingCustomers
+                  ? "در حال جستجوی مشتری..."
+                  : "اگر مشتری در فهرست نیست، نام یا ایمیل او را جستجو کنید."}
+              </span>
+            </label>
+            <label>
               مشتری
               <select
                 value={values.customer_id || ""}
-                onChange={(event) =>
-                  setValues({ ...values, customer_id: Number(event.target.value) })
-                }
+                onChange={(event) => {
+                  const customerId = Number(event.target.value);
+                  setValues({ ...values, customer_id: customerId });
+                  selectedCustomerRef.current = customers.find((item) => item.id === customerId) ?? null;
+                }}
               >
                 <option value="">انتخاب مشتری</option>
                 {customers.map((customer) => (

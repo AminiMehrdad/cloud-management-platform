@@ -32,6 +32,10 @@ React, PHP, and Go do not write Django-owned tables. PHP calls Django HTTP APIs.
 
 Go keeps service status in memory in a single process. After a restart, `GET /health/?service_id=` returns `unknown` until a new event for that service is consumed. Running more than one Go instance is not supported, because each process would keep a separate in-memory store.
 
+## RabbitMQ outage check
+
+On the local Compose stack, RabbitMQ was stopped and a service status was changed. The API returned success, the Outbox record stayed `pending`, and Go kept the previous status. After RabbitMQ started again, the publisher sent the event and Go showed the new status.
+
 ## Access control
 
 Customers do not sign in. Only authenticated panel users can call Customer and Service APIs. Django enforces this on the backend.
@@ -50,4 +54,5 @@ Customers do not sign in. Only authenticated panel users can call Customer and S
 ## Related documents
 
 - `docs/database.md`
+- `docs/performance-100k.md`
 - `README.md`

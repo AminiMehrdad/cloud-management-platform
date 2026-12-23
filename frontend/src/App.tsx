@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { RequireWriter } from "./auth/RequireWriter";
 import { AppLayout } from "./components/AppLayout";
@@ -19,7 +19,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to="/customers" replace />} />
           <Route path="/customers" element={<CustomersPage />} />
-          <Route path="/customers/:customerId" element={<CustomerDetailPage />} />
+          <Route path="/customers/:customerId" element={<CustomerDetailRoute />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/services/:serviceId" element={<ServiceDetailPage />} />
           <Route element={<RequireWriter />}>
@@ -32,4 +32,9 @@ export default function App() {
       <Route path="*" element={<Navigate to="/customers" replace />} />
     </Routes>
   );
+}
+
+function CustomerDetailRoute() {
+  const { customerId } = useParams();
+  return <CustomerDetailPage key={customerId} />;
 }
