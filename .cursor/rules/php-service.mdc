@@ -1,0 +1,32 @@
+---
+description: PHP service conventions for Composer, Django HTTP integration, and tests
+globs: services/php-service/**/*.php
+alwaysApply: false
+---
+
+# PHP Service Rules
+
+Apply these conventions only to PHP service source files.
+
+## PHP and Composer
+
+- Use modern PHP with strict types, typed properties, and Composer autoloading.
+- Add dependencies through Composer. Do not vendor ad-hoc copies of libraries.
+- Keep Composer lock files tracked when they exist.
+
+## Django integration
+
+- Communicate with Django only through documented HTTP APIs.
+- Use TLS in non-local environments and authenticate requests with the documented mechanism.
+- Django owns authentication and token issuance.
+- Use documented Django APIs for protected business operations.
+- Independent JWT verification in the PHP service is not part of the initial implementation unless explicitly approved.
+- Validate input before calling Django. Map Django errors to safe PHP service responses.
+- Do not duplicate Django business logic, and do not read or write Django-owned tables.
+
+## Errors and tests
+
+- Handle HTTP timeouts, connection failures, and non-success status codes explicitly.
+- Do not expose secrets, tokens, or internal exception details in responses or logs.
+- Add PHP tests for request validation, Django client behavior, and error mapping.
+- Run the relevant PHP tests after implementation and report any tests that could not be executed.

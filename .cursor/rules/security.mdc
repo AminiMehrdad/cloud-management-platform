@@ -1,0 +1,38 @@
+---
+description: Cross-service authentication, secrets, validation, and secure communication rules
+globs: frontend/**/*.ts,frontend/**/*.tsx,frontend/**/*.js,frontend/**/*.jsx,frontend/**/*.mjs,frontend/**/*.cjs,frontend/**/*.html,frontend/**/*.test.ts,frontend/**/*.test.tsx,frontend/**/*.test.js,frontend/**/*.test.jsx,frontend/**/*.spec.ts,frontend/**/*.spec.tsx,frontend/**/*.spec.js,frontend/**/*.spec.jsx,frontend/tsconfig.json,frontend/tsconfig.*.json,frontend/jsconfig.json,frontend/vite.config.ts,frontend/vite.config.js,frontend/vite.config.mts,frontend/vite.config.cts,frontend/vitest.config.ts,frontend/vitest.config.js,frontend/vitest.config.mts,backend/**/*.py,backend/**/*.ini,backend/**/*.toml,backend/**/*.cfg,services/go-service/**/*.go,services/go-service/go.mod,services/php-service/**/*.php,services/php-service/composer.json
+alwaysApply: false
+---
+
+# Security Rules
+
+Apply these rules to application source and configuration files in the frontend, Django backend, Go service, and PHP service. Do not apply them to documentation-only changes under `docs/`.
+
+## Authentication and authorization
+
+- Authenticate callers before serving protected operations.
+- Enforce authorization on the backend. Frontend checks are not sufficient.
+- Prevent users from accessing Customer or Service data they are not allowed to see.
+
+## Secrets and JWT
+
+- Load secrets from environment variables. Never hard-code or commit credentials.
+- Frontend `VITE_` values are public. Never place backend secrets in React code or `VITE_` variables.
+- Django owns authentication and token issuance in the initial implementation.
+- Configure JWT signing and verification explicitly on Django. Keep signing keys on the backend and reject unsigned or invalid tokens.
+- PHP and Go must use documented Django APIs for protected business operations.
+- Independent JWT verification in Go or PHP is not part of the initial implementation unless explicitly approved.
+
+## Injection, validation, CORS, and CSRF
+
+- Validate all external input at the service boundary.
+- Prevent SQL injection with ORM operations or parameterized queries.
+- Restrict CORS to known frontend origins. Do not use unrestricted origins with credentials.
+- Protect cookie-based state-changing requests with CSRF defenses where cookies are used.
+
+## Logging and service communication
+
+- Do not log passwords, tokens, secret keys, or unnecessary personal data.
+- Do not return sensitive details in API error responses.
+- Use documented authenticated HTTP APIs for service-to-service calls. Go and PHP must not connect to Django-owned PostgreSQL tables.
+- Do not connect development tools to production databases without explicit approval.

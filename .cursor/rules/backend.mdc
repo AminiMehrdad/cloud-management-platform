@@ -1,0 +1,39 @@
+---
+description: Django and Django REST Framework conventions for backend source, settings, tests, and migrations
+globs: backend/**/*.py,backend/**/*.ini,backend/**/*.toml,backend/**/*.cfg
+alwaysApply: false
+---
+
+# Backend Rules
+
+Apply these conventions only to files under `backend/`, including Django application source, settings and configuration, tests, serializers, views, models, services, and migrations.
+
+## Django and DRF structure
+
+- Keep models, serializers, views, and service/use-case logic separated.
+- Put business operations in services, not in serializers or views.
+- Use Django REST Framework serializers for API input and output validation.
+- Enforce authentication and authorization in the backend, not only in React.
+
+## PostgreSQL, ORM, and migrations
+
+- Use the Django ORM or parameterized queries. Do not concatenate SQL with untrusted input.
+- Wrap related writes in database transactions.
+- Create a new migration for schema changes. Never edit an applied migration.
+- Explain potentially destructive migrations and do not drop tables or delete data without explicit approval.
+
+## JWT, Redis, APIs, and events
+
+- Django owns authentication and token issuance in the initial implementation.
+- Configure JWT signing and verification explicitly. Keep signing keys on the backend.
+- Use Redis only for cache and temporary data. Invalidate or expire cache entries when the underlying Django data changes.
+- Validate all external input. Return consistent error responses without leaking internals.
+- Document API contracts in `docs/api/` when endpoints change.
+- `docs/events.md` is the authoritative event contract.
+- Publishers must not independently change event names, payload fields, or message semantics.
+- Any event contract change must identify all affected publishers and consumers and update documentation and tests.
+
+## Testing
+
+- Add or update tests for models, serializers, permissions, API validation, and cache behavior affected by the change.
+- Run the relevant Django tests after implementation and report any tests that could not be executed.

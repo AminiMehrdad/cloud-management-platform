@@ -1,0 +1,39 @@
+---
+description: React and TypeScript conventions for frontend source, tests, and configuration files
+globs: frontend/**/*.ts,frontend/**/*.tsx,frontend/**/*.js,frontend/**/*.jsx,frontend/**/*.mjs,frontend/**/*.cjs,frontend/**/*.css,frontend/**/*.scss,frontend/**/*.html,frontend/**/*.test.ts,frontend/**/*.test.tsx,frontend/**/*.test.js,frontend/**/*.test.jsx,frontend/**/*.spec.ts,frontend/**/*.spec.tsx,frontend/**/*.spec.js,frontend/**/*.spec.jsx,frontend/tsconfig.json,frontend/tsconfig.*.json,frontend/jsconfig.json,frontend/vite.config.ts,frontend/vite.config.js,frontend/vite.config.mts,frontend/vite.config.cts,frontend/vitest.config.ts,frontend/vitest.config.js,frontend/vitest.config.mts
+alwaysApply: false
+---
+
+# Frontend Rules
+
+Apply these conventions only to frontend source, test, style, and configuration files under `frontend/`. Do not apply them to backend, Go, or PHP files.
+
+## React and TypeScript
+
+- Use React function components and TypeScript. Avoid `any`.
+- Keep components focused. Extract reusable UI and logic instead of duplicating it.
+- Prefer explicit props and return types for public component APIs.
+
+## Organization and API access
+
+- Keep presentational components separate from data-fetching and session logic.
+- Put HTTP calls in a dedicated API client layer. Components must not construct ad-hoc fetch URLs or headers.
+- Treat Django as the source of Customer and Service data. Do not implement backend business rules in React.
+
+## UI states and forms
+
+- Every data view must handle loading, error, and empty states.
+- Validate forms on the client for usability, then still rely on backend validation.
+- Show field-level errors. Do not silently ignore invalid input.
+
+## Authentication
+
+- Store and send session credentials only through the documented auth flow.
+- Do not put secrets, signing keys, or backend credentials in `VITE_` variables or client code.
+- Authorization decisions belong on the backend. Hide unauthorized UI as a convenience only.
+
+## Accessibility, layout, and tests
+
+- Use semantic HTML, labeled controls, keyboard access, and sufficient contrast.
+- Build layouts that remain usable on desktop and mobile viewports.
+- Add frontend tests for rendering, form validation, API error handling, and auth-guarded views when those features exist.

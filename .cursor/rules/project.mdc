@@ -1,0 +1,46 @@
+---
+description: Cross-cutting monorepo architecture, planning, documentation, and Git conventions
+alwaysApply: true
+---
+
+# Project Rules
+
+Follow `AGENTS.md` as the source of truth for architecture, data ownership, security, and Git policy. These rules add working conventions and do not replace it.
+
+## Architecture
+
+- Keep Django as the owner of Customer and Service business logic and PostgreSQL data.
+- Use REST for synchronous service communication and RabbitMQ for asynchronous events.
+- Do not invent new services, databases, brokers, or frameworks beyond the documented stack.
+- Prefer the simplest maintainable solution that satisfies the current request.
+
+## Monorepo conventions
+
+- Put React code in `frontend/`, Django code in `backend/`, Go in `services/go-service/`, and PHP in `services/php-service/`.
+- Keep Docker and helper scripts under `infrastructure/`.
+- Update only the service directories required by the current task.
+- Do not create application code, dependencies, or Docker files unless the current task explicitly asks for them.
+
+## Code quality
+
+- Change only files required by the approved task.
+- Keep modules small, named clearly, and free of unused code.
+- Do not introduce unnecessary dependencies.
+- Never claim tests or checks passed unless they were actually executed.
+
+## Planning
+
+Before a multi-service change:
+
+1. Inspect the relevant code and docs.
+2. Explain the proposed implementation.
+3. Identify affected services, files, security risks, and compatibility risks.
+4. List required tests.
+5. Request approval of the plan before coding.
+
+## Documentation and Git
+
+- Update `docs/` when an API, event, or architectural decision changes.
+- Use lowercase directory names consistent with the existing repository layout.
+- Work on a feature branch. Do not commit, push, or merge unless the user explicitly asks.
+- Never commit `.env` files or other secrets.
