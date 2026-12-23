@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>مشتری‌ها | پنل رسپینا</title>
+    <link rel="stylesheet" href="./design.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <img src="./assets/logo.svg" alt="لوگوی رسپینا" />
+        <nav class="nav">
+          <a class="active" href="./customers.html">مشتری‌ها</a>
+          <a href="./services.html">سرویس‌ها</a>
+          <a href="./index.html">فهرست طراحی</a>
+        </nav>
+        <div class="sidebar-foot">نقش فعلی: مدیر<br />دسترسی کامل به مشتری و سرویس</div>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div>
+            <h1>مشتری‌ها</h1>
+            <p>جستجو، مشاهده و مدیریت مشتریان سازمانی رسپینا</p>
+          </div>
+          <div class="user-chip"><span class="avatar">م</span> مینا رحیمی</div>
+        </div>
+        <section class="stats">
+          <article class="stat"><span>کل مشتری‌ها</span><strong>۱۲۸</strong></article>
+          <article class="stat"><span>سرویس فعال</span><strong>۲۴۶</strong></article>
+          <article class="stat"><span>سرویس تعلیق‌شده</span><strong>۱۷</strong></article>
+          <article class="stat"><span>ثبت امروز</span><strong>۴</strong></article>
+        </section>
+        <div class="toolbar">
+          <input type="search" placeholder="جستجو بر اساس نام یا ایمیل" />
+          <input type="email" placeholder="فیلتر ایمیل دقیق" />
+          <select>
+            <option>مرتب‌سازی: نام خانوادگی</option>
+            <option>تاریخ ثبت</option>
+            <option>شناسه</option>
+          </select>
+          <a class="btn btn-primary" href="./customer-new.html">مشتری جدید</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>شناسه</th>
+                <th>نام</th>
+                <th>ایمیل</th>
+                <th>تلفن</th>
+                <th>تاریخ ثبت</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>۱۰۱</td>
+                <td>سارا نوری</td>
+                <td>sara.nouri@example.com</td>
+                <td>+989120000000</td>
+                <td>۱۴۰۴/۱۰/۲۵</td>
+                <td><a href="./customer-detail.html">مشاهده</a></td>
+              </tr>
+              <tr>
+                <td>۱۰۲</td>
+                <td>رضا محمدی</td>
+                <td>reza.mohammadi@example.com</td>
+                <td>+989121111111</td>
+                <td>۱۴۰۴/۱۰/۲۸</td>
+                <td><a href="./customer-detail.html">مشاهده</a></td>
+              </tr>
+              <tr>
+                <td>۱۰۳</td>
+                <td>نگار احمدی</td>
+                <td>negar.ahmadi@example.com</td>
+                <td>+989122222222</td>
+                <td>۱۴۰۴/۱۱/۰۲</td>
+                <td><a href="./customer-detail.html">مشاهده</a></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="pager"><span>صفحه ۱ از ۷</span><span>۲۰ مورد در هر صفحه</span></div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
