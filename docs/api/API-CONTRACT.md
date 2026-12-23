@@ -20,7 +20,7 @@ A customer can have multiple services. Customers do not authenticate in the init
 - Redis is used only for caching and temporary data. It is not the primary database.
 - RabbitMQ is used for asynchronous events. It is not a replacement for these synchronous REST APIs.
 - React consumes these Django REST APIs.
-- PHP consumes these Django HTTP APIs and must not duplicate Django business logic.
+- PHP consumes these Django HTTP APIs and must not duplicate Django business logic. The PHP service public endpoints are documented in `docs/api/PHP-SERVICE.md`.
 - Go must not access Django-owned tables directly. Protected business operations for Go, if later required, must use documented Django APIs.
 - Independent JWT verification in Go or PHP is not part of the initial implementation unless later approved.
 

@@ -2,7 +2,7 @@
 
 A monorepo for a cloud service and customer management platform.
 
-> **Status:** Django backend APIs, the React frontend, and the Go health service are implemented for local development. Docker, PHP, and CI remain planned.
+> **Status:** Django backend APIs, the React frontend, the Go health service, and the PHP Django client API are implemented for local development. Docker and CI remain planned.
 
 ## Project Purpose
 
@@ -88,6 +88,22 @@ go run ./cmd/server
 ```
 
 Health checks are available at `http://localhost:8081/health/live/`, `http://localhost:8081/health/ready/`, and `http://localhost:8081/health/`.
+
+## Local PHP Service
+
+The PHP service lives in `services/php-service/`. It calls Django over HTTP and does not connect to PostgreSQL. Set Django credentials and `PHP_SERVICE_API_KEY` in the environment; do not commit those values.
+
+```bash
+cd services/php-service
+composer install
+export PHP_DJANGO_API_BASE_URL=http://localhost:8000/api/v1
+export PHP_DJANGO_USERNAME='your-django-username'
+export PHP_DJANGO_PASSWORD='your-django-password'
+export PHP_SERVICE_API_KEY='replace-with-a-local-key'
+php -S 127.0.0.1:8082 -t public public/router.php
+```
+
+Call `GET /customers/{id}/`, `GET /customers/{id}/services/`, and `POST /services/{id}/status/` with header `X-API-Key`. Django must already be running.
 
 ## Planned Development Stages
 

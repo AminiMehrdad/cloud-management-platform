@@ -151,7 +151,7 @@ Work should proceed in this order. Each item remains open until it is implemente
   - Consume RabbitMQ events when required by the service contract.
   - Keep Go independent of Django-owned database tables.
 
-- [ ] **PHP service**
+- [x] **PHP service**
   - Implement the PHP service as a client of documented Django HTTP APIs.
   - Validate input and handle Django API errors.
   - Do not duplicate Django business logic.
