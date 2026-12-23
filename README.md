@@ -2,7 +2,7 @@
 
 A monorepo for a cloud service and customer management platform.
 
-> **Status:** Initial repository configuration only. Application services, database schemas, and Docker configurations have not been implemented yet.
+> **Status:** Django backend APIs and the React frontend are implemented for local development. Docker, Go, PHP, and CI remain planned.
 
 ## Project Purpose
 
@@ -65,6 +65,18 @@ cloud-management-platform/
 - Backend secrets must never be exposed to React, including Django secret keys, database credentials, broker passwords, and token signing keys.
 - JWT signing and verification must be configured explicitly on the backend. Token lifetimes alone are not a signing configuration.
 - Django remains the owner of `Customer` and `Service` business data. Other services must not independently modify Django-owned records.
+
+## Local Frontend
+
+The React application lives in `frontend/`. Copy public Vite settings from `frontend/.env.example` if you need a local override. `VITE_` values are public.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The development server runs at `http://localhost:5173` and proxies `/api` to Django at `http://localhost:8000`. Cookie-mode authentication depends on that same-origin proxy so the CSRF cookie can be read by the browser.
 
 ## Planned Development Stages
 
