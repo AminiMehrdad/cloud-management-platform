@@ -4,7 +4,7 @@ This document records the version 1 architecture of the Cloud Management Platfor
 
 Approved REST behavior is defined in `docs/api/API-CONTRACT.md`. The PostgreSQL schema is defined in `docs/database.md`. The PHP service public API is defined in `docs/api/PHP-SERVICE.md`. Event payload fields and queue names belong in `docs/events.md`. Until that file exists, this document records architectural event rules only.
 
-Django APIs, the React frontend, the Go health service, and the PHP Django client are implemented for local development. Docker, the RabbitMQ consumer path, and CI remain later work.
+Django APIs, the React frontend, the Go health service, the PHP Django client, and local Docker Compose are implemented. The RabbitMQ consumer path and CI remain later work.
 
 ## 1. System overview
 
@@ -257,7 +257,7 @@ The final event payload, queue names, retry limits, and dead-letter naming belon
 
 ## 8. Docker Compose architecture
 
-Local development is expected to use Docker Compose. Production deployment, domains, TLS termination, and production secret management are not defined by this document.
+Local development uses Docker Compose from `infrastructure/docker/compose.yml`. Production deployment, domains, TLS termination, and production secret management are not defined by this document.
 
 ### Compose services
 

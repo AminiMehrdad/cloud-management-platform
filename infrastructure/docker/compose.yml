@@ -1,0 +1,164 @@
+name: cloud-management-platform
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - ../../.env
+    environment:
+      DJANGO_ENV: ${DJANGO_ENV:-development}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:5173}
+      DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      DJANGO_REFRESH_COOKIE_INSECURE: ${DJANGO_REFRESH_COOKIE_INSECURE:-true}
+      POSTGRES_HOST: postgres
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/%2F
+    ports:
+      - "${DJANGO_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live/')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  outbox-publisher:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - ../../.env
+    environment:
+      DJANGO_ENV: ${DJANGO_ENV:-development}
+      POSTGRES_HOST: postgres
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/%2F
+    entrypoint: ["python", "manage.py", "publish_outbox"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  go-service:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/go.Dockerfile
+    environment:
+      GO_SERVICE_PORT: "8081"
+      GO_SERVICE_ENV: ${GO_SERVICE_ENV:-development}
+      GO_SERVICE_RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/%2F
+    ports:
+      - "${GO_SERVICE_PORT:-8081}:8081"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/health/live/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  php-service:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/php.Dockerfile
+    environment:
+      PHP_SERVICE_ENV: ${PHP_SERVICE_ENV:-development}
+      PHP_DJANGO_API_BASE_URL: http://backend:8000/api/v1
+      PHP_DJANGO_USERNAME: ${PHP_DJANGO_USERNAME}
+      PHP_DJANGO_PASSWORD: ${PHP_DJANGO_PASSWORD}
+      PHP_SERVICE_API_KEY: ${PHP_SERVICE_API_KEY}
+      PHP_HTTP_TIMEOUT_SECONDS: ${PHP_HTTP_TIMEOUT_SECONDS:-5}
+      PHP_TOKEN_STORE_PATH: /app/var/tokens.json
+    ports:
+      - "${PHP_SERVICE_PORT:-8082}:8082"
+    volumes:
+      - php_tokens:/app/var
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "php",
+          "-r",
+          "exit(@get_headers('http://127.0.0.1:8082/customers/1/') ? 0 : 1);",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_APP_ENV: ${VITE_APP_ENV:-development}
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  php_tokens:
