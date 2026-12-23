@@ -2,7 +2,7 @@
 
 A monorepo for a cloud service and customer management platform.
 
-> **Status:** Django backend APIs and the React frontend are implemented for local development. Docker, Go, PHP, and CI remain planned.
+> **Status:** Django backend APIs, the React frontend, and the Go health service are implemented for local development. Docker, PHP, and CI remain planned.
 
 ## Project Purpose
 
@@ -77,6 +77,17 @@ npm run dev
 ```
 
 The development server runs at `http://localhost:5173` and proxies `/api` to Django at `http://localhost:8000`. Cookie-mode authentication depends on that same-origin proxy so the CSRF cookie can be read by the browser.
+
+## Local Go Service
+
+```bash
+cd services/go-service
+export GO_SERVICE_PORT=8081
+export GO_SERVICE_RABBITMQ_URL='amqp://guest:guest@localhost:5672/'
+go run ./cmd/server
+```
+
+Health checks are available at `http://localhost:8081/health/live/`, `http://localhost:8081/health/ready/`, and `http://localhost:8081/health/`.
 
 ## Planned Development Stages
 
