@@ -114,11 +114,16 @@ class CustomerDetailView(APIView):
         if email and Customer.objects.filter(email__iexact=email).exclude(pk=customer.pk).exists():
             raise _duplicate_email_error()
         try:
-            customer = serializer.save()
+            with transaction.atomic():
+                customer = serializer.save()
+                service_ids = list(
+                    Service.objects.filter(customer=customer).values_list("id", flat=True)
+                )
+                transaction.on_commit(
+                    lambda: invalidate_customer_cache(customer.id, service_ids)
+                )
         except IntegrityError as exc:
             raise _duplicate_email_error() from exc
-        service_ids = list(Service.objects.filter(customer=customer).values_list("id", flat=True))
-        invalidate_customer_cache(customer.id, service_ids)
         return Response(CustomerSerializer(customer).data)
 
     def delete(self, request, customer_id: int):
@@ -134,7 +139,7 @@ class CustomerDetailView(APIView):
                     code="customer_has_services",
                 )
             customer.delete()
-        invalidate_customer_cache(customer_id)
+            transaction.on_commit(lambda: invalidate_customer_cache(customer_id))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

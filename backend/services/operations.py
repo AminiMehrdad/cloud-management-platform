@@ -50,7 +50,8 @@ def change_service_status(*, user, service_id: int, new_status: str, reason: str
             return service
 
         service.status = new_status
-        service.save(update_fields=["status", "updated_at"])
+        service.event_version += 1
+        service.save(update_fields=["status", "event_version", "updated_at"])
         history = ServiceStatusHistory.objects.create(
             service=service,
             old_status=old_status,
@@ -66,6 +67,7 @@ def change_service_status(*, user, service_id: int, new_status: str, reason: str
         event.payload = {
             "event_id": str(event.event_id),
             "event_type": "service.status_changed",
+            "version": service.event_version,
             "occurred_at": history.changed_at.isoformat().replace("+00:00", "Z"),
             "service_id": service.id,
             "customer_id": service.customer_id,
@@ -75,5 +77,5 @@ def change_service_status(*, user, service_id: int, new_status: str, reason: str
             "reason": history.reason,
         }
         event.save(update_fields=["payload"])
-    invalidate_service_cache(service.id)
+        transaction.on_commit(lambda: invalidate_service_cache(service.id))
     return service

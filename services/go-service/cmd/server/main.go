@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"cloud-management-platform/go-service/internal/config"
+	"cloud-management-platform/go-service/internal/events"
 	"cloud-management-platform/go-service/internal/health"
 	"cloud-management-platform/go-service/internal/httpserver"
 	"cloud-management-platform/go-service/internal/status"
@@ -23,9 +24,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	store := status.NewStore()
 	handler := httpserver.New(
 		health.NewRabbitMQChecker(cfg.RabbitMQURL, cfg.ReadyTimeout),
-		status.NewSampleStore(),
+		store,
 	)
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,
@@ -35,6 +37,12 @@ func main() {
 		IdleTimeout:  cfg.IdleTimeout,
 	}
 
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	consumer := events.NewConsumer(cfg.RabbitMQURL, store, logger)
+	go consumer.Run(stopCtx)
+
 	go func() {
 		logger.Info("go service started", "port", cfg.Port, "env", cfg.Env)
 		if serveErr := httpServer.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
@@ -43,8 +51,6 @@ func main() {
 		}
 	}()
 
-	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	<-stopCtx.Done()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)

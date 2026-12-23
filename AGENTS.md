@@ -49,7 +49,8 @@ It is responsible for:
 - Authentication and authorization
 - Input validation
 - Database operations
-- Publishing domain events
+- Redis cache invalidation
+- Publishing status-change events through the Outbox
 
 ### React Frontend
 React is responsible for:
@@ -61,12 +62,12 @@ React is responsible for:
 
 ### Go Service
 Go is an independent service responsible for:
-- Health API
-- Service health/status-related operations defined in its service contract
-- RabbitMQ event consumption when required
+- `GET /health/`
+- Optional `service_id` status as defined in `services/go-service/README.md`
+- Consuming RabbitMQ `service.status_changed` events
 
 ### PHP Service
-PHP is an additional service that communicates with Django through documented HTTP APIs.
+PHP is an additional service that communicates with Django through HTTP APIs.
 
 Do not duplicate Django business logic in PHP.
 
@@ -81,13 +82,10 @@ Do not duplicate Django business logic in PHP.
 ## 5. Architecture Rules
 
 - Use REST APIs for synchronous request/response communication.
-- Use RabbitMQ for asynchronous events.
-- Document API contracts in `docs/api/`.
-- Document event payloads and queue behavior in `docs/events.md`.
-- Document architectural decisions in `docs/decisions/`.
-- Do not change an API or event contract without checking its consumers.
+- Use RabbitMQ for asynchronous status-change events.
+- Keep architecture notes in `docs/architecture.md` and database notes in `docs/database.md`.
+- Do not change an API contract without checking its consumers.
 - Use database transactions for related database operations.
-- Consider reliable event publishing and idempotent consumers.
 
 ## 6. Security Rules
 
@@ -141,12 +139,9 @@ After implementation:
 
 Keep these documents updated when relevant:
 
+- `README.md`
 - `docs/architecture.md`
 - `docs/database.md`
-- `docs/events.md`
-- `docs/security.md`
-- `docs/testing.md`
-- `docs/api/openapi.yaml`
 
 ## 11. Important Agent Behavior
 

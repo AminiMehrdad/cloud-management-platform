@@ -24,16 +24,14 @@ Apply these conventions only to files under `backend/`, including Django applica
 
 ## JWT, Redis, APIs, and events
 
-- Django owns authentication and token issuance in the initial implementation.
+- Django owns authentication and token issuance.
 - Configure JWT signing and verification explicitly. Keep signing keys on the backend.
-- Use Redis only for cache and temporary data. Invalidate or expire cache entries when the underlying Django data changes.
+- Use Redis only for cache and temporary data. Invalidate cache entries with `transaction.on_commit` after the underlying Django data changes.
 - Validate all external input. Return consistent error responses without leaking internals.
-- Document API contracts in `docs/api/` when endpoints change.
-- `docs/events.md` is the authoritative event contract.
-- Publishers must not independently change event names, payload fields, or message semantics.
-- Any event contract change must identify all affected publishers and consumers and update documentation and tests.
+- Write Outbox records in the same transaction as a real status change.
+- Mark Outbox records published only after RabbitMQ confirm.
 
 ## Testing
 
-- Add or update tests for models, serializers, permissions, API validation, and cache behavior affected by the change.
+- Add or update tests for models, serializers, permissions, API validation, cache behavior, and Outbox publishing affected by the change.
 - Run the relevant Django tests after implementation and report any tests that could not be executed.

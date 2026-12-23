@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from services.models import OutboxEvent
+from services.topology import declare_status_topology
 
 
 def publish_pending_batch(batch_size: int | None = None) -> int:
@@ -25,16 +26,13 @@ def publish_pending_batch(batch_size: int | None = None) -> int:
         connection = _connect()
         try:
             channel = connection.channel()
-            channel.queue_declare(queue=settings.OUTBOX_QUEUE_NAME, durable=True)
+            declare_status_topology(channel)
             channel.confirm_delivery()
             for record in records:
-                body = json.dumps(
-                    {"event_id": str(record.event_id), **record.payload},
-                    separators=(",", ":"),
-                )
+                body = json.dumps(record.payload, separators=(",", ":"))
                 channel.basic_publish(
-                    exchange="",
-                    routing_key=settings.OUTBOX_QUEUE_NAME,
+                    exchange=settings.OUTBOX_EXCHANGE_NAME,
+                    routing_key=settings.OUTBOX_ROUTING_KEY,
                     body=body.encode("utf-8"),
                     properties=pika.BasicProperties(
                         content_type="application/json",

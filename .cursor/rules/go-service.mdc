@@ -11,33 +11,23 @@ Apply these conventions only to Go service source files.
 ## Project organization
 
 - Keep the Go service independent. Do not import Django, PHP, or frontend code.
-- Separate HTTP handlers, domain/service logic, and infrastructure clients.
+- Separate HTTP handlers, event handling, and in-memory status data from configuration.
 - Load configuration from environment variables. Do not hard-code credentials.
 
 ## HTTP, context, and shutdown
 
-- Design small, documented HTTP endpoints, including the health API.
-- Pass `context.Context` through request and I/O boundaries. Honor cancellation and timeouts.
-- Handle process signals and shut down HTTP servers and consumers gracefully.
+- Keep the health API small: `GET /health/` and optional `service_id`.
+- Handle process signals and shut down the HTTP server and consumer gracefully.
 
 ## Logging, messaging, and errors
 
 - Use structured logs. Do not log secrets, tokens, or personal data.
-- `docs/events.md` is the authoritative event contract.
-- Consume RabbitMQ events only as defined by that contract.
-- Publishers and consumers must not independently change event names, payload fields, or message semantics.
-- Any event contract change must identify all affected publishers and consumers and update documentation and tests.
-- Make consumers idempotent. Retry transient failures and fail or dead-letter permanent errors according to the documented queue behavior.
-- Acknowledge messages only after successful handling.
+- Consume RabbitMQ `service.status_changed` events, ignore duplicate or stale versions, and ack only after the in-memory store is updated.
+- Send invalid messages to the dead-letter queue.
+- Reconnect automatically after a broker disconnect.
 - Do not read or write Django-owned Customer or Service tables.
-
-## JWT scope
-
-- Django owns authentication and token issuance.
-- Use documented Django APIs for protected business operations.
-- Independent JWT verification in the Go service is not part of the initial implementation unless explicitly approved.
 
 ## Tests
 
-- Write Go tests for handlers, consumer processing, retries, and idempotent redelivery of the same event.
+- Write Go tests for handlers, duplicate and stale events, and configuration loading.
 - Run the relevant Go tests after implementation and report any tests that could not be executed.

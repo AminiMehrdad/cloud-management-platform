@@ -1,20 +1,54 @@
 package status
 
-type Store struct {
-	services map[int]string
+import "sync"
+
+type record struct {
+	status  string
+	version int
+	eventID string
 }
 
-func NewSampleStore() *Store {
+type Store struct {
+	mu       sync.Mutex
+	services map[int]record
+	seen     map[string]struct{}
+}
+
+func NewStore() *Store {
 	return &Store{
-		services: map[int]string{
-			125: "active",
-			501: "active",
-			502: "suspended",
-		},
+		services: make(map[int]record),
+		seen:     make(map[string]struct{}),
 	}
 }
 
-func (s *Store) Lookup(serviceID int) (string, bool) {
+func (s *Store) Lookup(serviceID int) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	value, ok := s.services[serviceID]
-	return value, ok
+	if !ok {
+		return "unknown"
+	}
+	return value.status
+}
+
+func (s *Store) Apply(serviceID int, eventID string, version int, serviceStatus string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.seen[eventID]; exists {
+		return false
+	}
+	current, ok := s.services[serviceID]
+	if ok && version <= current.version {
+		s.seen[eventID] = struct{}{}
+		return false
+	}
+
+	s.seen[eventID] = struct{}{}
+	s.services[serviceID] = record{
+		status:  serviceStatus,
+		version: version,
+		eventID: eventID,
+	}
+	return true
 }

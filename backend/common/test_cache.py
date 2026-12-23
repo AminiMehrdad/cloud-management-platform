@@ -2,12 +2,14 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import transaction
 from rest_framework.test import APITestCase
 
 from accounts.models import UserRole
 from common.cache import customer_detail_key, service_detail_key, service_types_key
 from customers.models import Customer
-from services.models import Service, ServiceType
+from services.models import OutboxEvent, Service, ServiceType
+from services.operations import change_service_status
 
 User = get_user_model()
 
@@ -45,11 +47,12 @@ class CacheApiTests(APITestCase):
         cached = self.client.get(f"/api/v1/customers/{self.customer.id}/")
         self.assertEqual(cached.json()["first_name"], "Sara")
 
-        updated = self.client.patch(
-            f"/api/v1/customers/{self.customer.id}/",
-            {"first_name": "Mina"},
-            format="json",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            updated = self.client.patch(
+                f"/api/v1/customers/{self.customer.id}/",
+                {"first_name": "Mina"},
+                format="json",
+            )
         self.assertEqual(updated.status_code, 200)
         fresh = self.client.get(f"/api/v1/customers/{self.customer.id}/")
         self.assertEqual(fresh.json()["first_name"], "Mina")
@@ -66,11 +69,12 @@ class CacheApiTests(APITestCase):
         self.assertEqual(first.json()["status"], "active")
         self.assertEqual(cache.get(service_detail_key(service.id))["status"], "active")
 
-        changed = self.client.post(
-            f"/api/v1/services/{service.id}/status/",
-            {"status": "suspended"},
-            format="json",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            changed = self.client.post(
+                f"/api/v1/services/{service.id}/status/",
+                {"status": "suspended"},
+                format="json",
+            )
         self.assertEqual(changed.status_code, 200)
         fresh = self.client.get(f"/api/v1/services/{service.id}/")
         self.assertEqual(fresh.json()["status"], "suspended")
@@ -84,11 +88,12 @@ class CacheApiTests(APITestCase):
             creation_date="2026-02-01",
         )
         self.client.get(f"/api/v1/services/{service.id}/")
-        self.client.patch(
-            f"/api/v1/customers/{self.customer.id}/",
-            {"first_name": "Mina"},
-            format="json",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.patch(
+                f"/api/v1/customers/{self.customer.id}/",
+                {"first_name": "Mina"},
+                format="json",
+            )
         fresh = self.client.get(f"/api/v1/services/{service.id}/")
         self.assertEqual(fresh.json()["customer"]["first_name"], "Mina")
 
@@ -104,3 +109,31 @@ class CacheApiTests(APITestCase):
             response = self.client.get(f"/api/v1/customers/{self.customer.id}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["email"], "sara.nouri@example.com")
+
+    def test_rolled_back_status_change_keeps_cache_and_skips_outbox(self) -> None:
+        service = Service.objects.create(
+            name="sara-vps-01",
+            customer=self.customer,
+            service_type=ServiceType.objects.get(code="vps"),
+            status="active",
+            creation_date="2026-02-01",
+        )
+        self.client.get(f"/api/v1/services/{service.id}/")
+        self.assertEqual(cache.get(service_detail_key(service.id))["status"], "active")
+
+        with self.assertRaises(RuntimeError):
+            with transaction.atomic():
+                change_service_status(
+                    user=self.manager,
+                    service_id=service.id,
+                    new_status="suspended",
+                    reason="rollback-test",
+                )
+                raise RuntimeError("force rollback")
+
+        service.refresh_from_db()
+        self.assertEqual(service.status, "active")
+        self.assertEqual(service.event_version, 0)
+        self.assertEqual(OutboxEvent.objects.count(), 0)
+        cached = self.client.get(f"/api/v1/services/{service.id}/")
+        self.assertEqual(cached.json()["status"], "active")

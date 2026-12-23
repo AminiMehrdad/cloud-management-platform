@@ -131,7 +131,11 @@ if DJANGO_ENV == "production" and REFRESH_COOKIE_INSECURE:
 REFRESH_COOKIE_SECURE = not REFRESH_COOKIE_INSECURE
 
 RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "").strip()
+OUTBOX_EXCHANGE_NAME = os.environ.get("OUTBOX_EXCHANGE_NAME", "services.events")
 OUTBOX_QUEUE_NAME = os.environ.get("OUTBOX_QUEUE_NAME", "service.status_changed")
+OUTBOX_ROUTING_KEY = os.environ.get("OUTBOX_ROUTING_KEY", "service.status_changed")
+OUTBOX_DLX_NAME = os.environ.get("OUTBOX_DLX_NAME", "services.events.dlx")
+OUTBOX_DLQ_NAME = os.environ.get("OUTBOX_DLQ_NAME", "service.status_changed.dlq")
 OUTBOX_BATCH_SIZE = int(os.environ.get("OUTBOX_BATCH_SIZE", "100"))
 
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()

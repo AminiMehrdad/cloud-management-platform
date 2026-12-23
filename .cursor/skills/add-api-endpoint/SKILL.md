@@ -33,7 +33,7 @@ Task Progress:
 - [ ] Update PHP or Go consumers only when they use the affected endpoint
 - [ ] Handle loading, empty, validation, and error states where relevant
 - [ ] Add or update tests for affected behavior
-- [ ] Update API documentation under docs/api/
+- [ ] Update README or architecture notes when the public API changes
 - [ ] Review the final diff and report results
 ```
 
@@ -52,9 +52,9 @@ Task Progress:
   - `.cursor/rules/php-service.mdc`
   - `.cursor/rules/go-service.mdc`
   - `.cursor/rules/security.mdc`
-- Inspect `docs/api/`, including `docs/api/openapi.yaml` when it exists.
+- Inspect the current Django views, serializers, and consumer code for the existing contract.
 - Inspect the relevant Django, frontend, PHP, and Go code for the current contract and consumers.
-- If `docs/api/` has no contract yet, say so and include the missing documentation in the plan.
+- If the existing contract is unclear, say so and include the missing documentation in the plan.
 
 ### 3. Identify affected components and services
 
@@ -117,10 +117,9 @@ Keep Customer and Service business logic in Django. Follow `.cursor/rules/backen
 - Run the relevant tests and lint checks. Never claim they passed unless they were actually executed.
 - Report any tests that could not be executed.
 
-### 11. Update API documentation under docs/api/
+### 11. Update documentation when the public API changes
 
-- Update the endpoint contract in `docs/api/`.
-- Keep `docs/api/openapi.yaml` aligned when that file is in use.
+- Update `README.md` or the relevant service README if a public endpoint changed.
 - Document request, response, auth, and error behavior that consumers rely on.
 
 ### 12. Review the final diff and report results

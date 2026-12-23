@@ -10,7 +10,7 @@ Follow `AGENTS.md` as the source of truth for architecture, data ownership, secu
 ## Architecture
 
 - Keep Django as the owner of Customer and Service business logic and PostgreSQL data.
-- Use REST for synchronous service communication and RabbitMQ for asynchronous events.
+- Use REST for synchronous service communication and RabbitMQ for asynchronous status-change events.
 - Do not invent new services, databases, brokers, or frameworks beyond the documented stack.
 - Prefer the simplest maintainable solution that satisfies the current request.
 
@@ -40,7 +40,7 @@ Before a multi-service change:
 
 ## Documentation and Git
 
-- Update `docs/` when an API, event, or architectural decision changes.
+- Update `docs/` when architecture or database notes change.
 - Use lowercase directory names consistent with the existing repository layout.
 - Work on a feature branch. Do not commit, push, or merge unless the user explicitly asks.
 - Never commit `.env` files or other secrets.

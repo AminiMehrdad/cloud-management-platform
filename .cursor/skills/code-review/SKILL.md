@@ -49,8 +49,8 @@ Review Progress:
 ### 3. Check architecture and service boundaries
 
 - Confirm each changed file belongs in the correct service directory.
-- Confirm synchronous communication uses documented REST APIs and asynchronous communication uses RabbitMQ.
-- If an API or event contract changed, check `docs/api/` or `docs/events.md` and identify affected consumers.
+- Confirm synchronous communication uses documented REST APIs and asynchronous status events use RabbitMQ.
+- If an API contract changed, check the service code and identify affected consumers.
 - Flag new services, databases, brokers, or frameworks that are not in the documented stack.
 
 ### 4. Check Customer and Service data ownership
@@ -84,14 +84,14 @@ Review Progress:
 ### 8. Check tests and documentation
 
 - Identify tests added or updated for the change.
-- Identify documentation that should have changed, including API, event, architecture, security, or testing docs when relevant.
+- Identify documentation that should have changed, including README, architecture, or database docs when relevant.
 - Never claim tests passed unless they were actually executed. If tests were not run, say so.
 
 ### 9. Identify missing tests and potential regressions
 
 - List missing tests for changed behavior, permissions, validation, error handling, and consumers.
-- Check nearby flows that share the changed state, API, event, or data.
-- Flag compatibility risks for existing publishers, consumers, or clients.
+- Check nearby flows that share the changed state, API, or data.
+- Flag compatibility risks for existing clients.
 
 ### 10. Report findings and wait for approval
 

@@ -48,15 +48,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	serviceStatus, ok := s.store.Lookup(serviceID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "The requested resource was not found.")
-		return
-	}
-
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "healthy",
 		"service_id":     serviceID,
-		"service_status": serviceStatus,
+		"service_status": s.store.Lookup(serviceID),
 	})
 }

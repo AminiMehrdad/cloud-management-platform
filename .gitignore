@@ -69,3 +69,6 @@ logs/
 # Local development data
 data/
 tmp/
+
+# Company scenario PDF stays local
+full stack سناریوی پروژه.pdf

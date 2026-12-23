@@ -29,6 +29,7 @@ class Service(models.Model):
         related_name="services",
     )
     status = models.CharField(max_length=20, choices=ServiceStatus.choices)
+    event_version = models.PositiveIntegerField(default=0)
     customer = models.ForeignKey(
         "customers.Customer",
         on_delete=models.PROTECT,

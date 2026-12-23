@@ -19,7 +19,7 @@ func (s stubChecker) Ready(context.Context) bool {
 }
 
 func TestLiveHealth(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewSampleStore())
+	handler := New(stubChecker{ready: true}, status.NewStore())
 	request := httptest.NewRequest(http.MethodGet, "/health/live/", nil)
 	recorder := httptest.NewRecorder()
 
@@ -32,7 +32,7 @@ func TestLiveHealth(t *testing.T) {
 }
 
 func TestReadyHealthUnavailable(t *testing.T) {
-	handler := New(stubChecker{ready: false}, status.NewSampleStore())
+	handler := New(stubChecker{ready: false}, status.NewStore())
 	request := httptest.NewRequest(http.MethodGet, "/health/ready/", nil)
 	recorder := httptest.NewRecorder()
 
@@ -45,7 +45,7 @@ func TestReadyHealthUnavailable(t *testing.T) {
 }
 
 func TestHealthWithoutServiceID(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewSampleStore())
+	handler := New(stubChecker{ready: true}, status.NewStore())
 	request := httptest.NewRequest(http.MethodGet, "/health/", nil)
 	recorder := httptest.NewRecorder()
 
@@ -57,8 +57,30 @@ func TestHealthWithoutServiceID(t *testing.T) {
 	assertStatus(t, recorder, "healthy")
 }
 
-func TestHealthWithKnownServiceID(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewSampleStore())
+func TestHealthReturnsUnknownBeforeAnyEvent(t *testing.T) {
+	handler := New(stubChecker{ready: true}, status.NewStore())
+	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=125", nil)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", recorder.Code)
+	}
+
+	var payload map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["service_status"] != "unknown" {
+		t.Fatalf("expected unknown, got %v", payload["service_status"])
+	}
+}
+
+func TestHealthReturnsStatusAfterEvent(t *testing.T) {
+	store := status.NewStore()
+	store.Apply(125, "e1", 1, "active")
+	handler := New(stubChecker{ready: true}, store)
 	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=125", nil)
 	recorder := httptest.NewRecorder()
 
@@ -84,7 +106,7 @@ func TestHealthWithKnownServiceID(t *testing.T) {
 }
 
 func TestHealthRejectsInvalidServiceID(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewSampleStore())
+	handler := New(stubChecker{ready: true}, status.NewStore())
 	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=abc", nil)
 	recorder := httptest.NewRecorder()
 
@@ -92,18 +114,6 @@ func TestHealthRejectsInvalidServiceID(t *testing.T) {
 
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", recorder.Code)
-	}
-}
-
-func TestHealthUnknownServiceID(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewSampleStore())
-	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=999", nil)
-	recorder := httptest.NewRecorder()
-
-	handler.ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d", recorder.Code)
 	}
 }
 
