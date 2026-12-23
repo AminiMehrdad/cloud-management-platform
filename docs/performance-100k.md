@@ -80,9 +80,10 @@ request queueing first; the measurements do not isolate the cause.
 
 ### Cache and event delivery
 
-- Redis recorded 438 additional hits and 222 additional misses (66.4% hits
-  for this workload). Ten additional status writes were bracketed by Django
-  detail reads: the first read after each PHP write returned the new status.
+- Redis recorded 438 hits and 222 misses in the mixed phase. The raw
+  `keyspace_misses` counter rose from 1 to 223. Ten additional status writes
+  were bracketed by Django detail reads: the first read after each PHP write
+  returned the new status.
 - All 110 mixed writes plus 10 sequential probes reached Go via Django,
   Outbox and RabbitMQ. At the end there were 100,120 history records, 120
   published events and zero pending. Both the main queue and dead-letter
