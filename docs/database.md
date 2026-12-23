@@ -1,10 +1,12 @@
 # Database Design
 
-This document is the official initial database design for the Cloud Management Platform. It describes the approved PostgreSQL schema and related design decisions. It is documentation only. Django models, migrations, and application code have not been created yet.
+This document is the official version 1 database design for the Cloud Management Platform. It describes the approved PostgreSQL schema and related design decisions. It is documentation only. Django models, migrations, and application code have not been created yet.
+
+This design is aligned with `docs/architecture.md` and `docs/api/API-CONTRACT.md`. Event payload fields, queue names, retry limits, and dead-letter names belong in `docs/events.md` and are not defined here.
 
 ## Purpose and scope
 
-The database stores authentication data for panel users and business data for customers and their cloud services.
+The database stores authentication data for panel users, business data for customers and their cloud services, and pending domain events for reliable RabbitMQ publication.
 
 In scope:
 
@@ -13,28 +15,29 @@ In scope:
 - Service types
 - Services
 - Service status history
+- Transactional Outbox for RabbitMQ
 
-Out of scope for this initial design:
+Out of scope for this version 1 design:
 
 - Customer login accounts
 - Customer-specific access assignments
 - Soft deletion
 - A general audit log
-- A transactional outbox for RabbitMQ
 
-Those items are listed later as future decisions.
+Those remaining items are listed later as future decisions.
 
 Infrastructure boundaries:
 
 - PostgreSQL is the primary database and the source of truth.
 - Redis is used only for caching and temporary data.
 - RabbitMQ is used for asynchronous events.
-- Django owns Customer and Service data.
+- Django owns Customer and Service data, status history, and Outbox records.
 - Go and PHP must not directly access Django-owned database tables. They must use documented Django HTTP APIs.
+- The `outbox-publisher` process is a Django application process. It may read and update Outbox records. It does not own Customer or Service business rules.
 
 ## Entity overview
 
-The initial schema contains five application tables:
+The version 1 schema contains six application tables:
 
 | Table | Purpose |
 |---|---|
@@ -43,8 +46,9 @@ The initial schema contains five application tables:
 | `service_types` | Lookup table for service types such as VPS and Cloud Server |
 | `services` | Cloud services belonging to exactly one customer |
 | `service_status_history` | Audit trail of service status changes |
+| `outbox_events` | Transactional Outbox records for reliable domain-event publication |
 
-Panel users and customers are separate entities. A panel user authenticates to the management platform. A customer is a business record and does not authenticate in the initial version.
+Panel users and customers are separate entities. A panel user authenticates to the management platform. A customer is a business record and does not authenticate in version 1.
 
 Django also manages its own authentication-related tables, such as groups, permissions, group membership, user permissions, and session or token-related tables required by the chosen Django authentication setup. Those tables are created and owned by Django. They are not redefined in this document.
 
@@ -130,11 +134,35 @@ This table records important service status changes.
 | `service_id` | `BIGINT` | Yes | Foreign key to `services.id` |
 | `old_status` | `VARCHAR(20)` | No | Null for the initial recorded status |
 | `new_status` | `VARCHAR(20)` | Yes | `active` or `suspended` |
-| `changed_by_id` | `BIGINT` | No | Foreign key to `users.id` |
+| `changed_by_id` | `BIGINT` | No | Foreign key to `users.id`. Nullable only so history can survive a later panel-user deletion |
 | `changed_at` | `TIMESTAMPTZ` | Yes | Time of the change |
 | `reason` | `TEXT` | No | Optional operator note |
 
-A status update on `services` and the matching insert into `service_status_history` must happen in one database transaction.
+API writes, including initial service creation and later status changes, must always set `changed_by_id` to the authenticated panel user. Direct inserts that omit `changed_by_id` are invalid application behavior.
+
+The database field remains nullable only to preserve history if a panel user is deleted later. That later deletion, if allowed, sets `changed_by_id` to null. Version 1 prefers deactivating panel users instead of deleting them.
+
+A status update on `services` and the matching insert into `service_status_history` must happen in one database transaction. When the status actually changes, the matching Outbox insert must happen in that same transaction.
+
+### `outbox_events`
+
+This table is the version 1 Transactional Outbox. Django owns it. It stores outgoing domain events in PostgreSQL so a committed status change is not lost if RabbitMQ is temporarily unavailable.
+
+| Column | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `BIGSERIAL` | Yes | Primary key |
+| `event_id` | `UUID` | Yes | Unique event identifier used by publishers and idempotent consumers |
+| `event_type` | `VARCHAR(100)` | Yes | Version 1 allows only `service.status_changed` |
+| `payload` | `JSONB` | Yes | Event payload to publish. Final payload fields belong in `docs/events.md` |
+| `status` | `VARCHAR(20)` | Yes | Publication state: `pending` or `published` |
+| `created_at` | `TIMESTAMPTZ` | Yes | Time the Outbox record was inserted |
+| `published_at` | `TIMESTAMPTZ` | No | Null until RabbitMQ publisher confirmation |
+
+A new record is inserted with `status = pending` and `published_at = null`. The record is marked `published` and given a `published_at` value only after RabbitMQ publisher confirmation.
+
+The payload column stores the event body. This document does not define final payload fields, queue names, retry limits, or dead-letter names.
+
+This table is not the Go consumer's processed-event store. Go must not write processed event identifiers into Django-owned tables.
 
 ## Relationships
 
@@ -143,6 +171,7 @@ users 1 ──────────── * service_status_history
 customers 1 ──────── * services
 service_types 1 ──── * services
 services 1 ───────── * service_status_history
+outbox_events        independent event records; no foreign key to business tables
 ```
 
 Primary keys:
@@ -156,6 +185,8 @@ Foreign keys:
 - `service_status_history.service_id` references `services.id`
 - `service_status_history.changed_by_id` references `users.id`
 
+`outbox_events` has no foreign key to `services`, `customers`, or `users`. The event payload carries the identifiers needed by consumers. This keeps Outbox publication independent of later business-row changes and avoids inventing payload fields in the schema.
+
 One-to-many relationships:
 
 - One customer has many services.
@@ -163,7 +194,7 @@ One-to-many relationships:
 - One service has many status-history rows.
 - One panel user may be recorded on many status-history rows.
 
-There is no many-to-many relationship in the initial design. A service cannot belong to more than one customer.
+There is no many-to-many relationship in this design. A service cannot belong to more than one customer.
 
 Django creates an index on each foreign key by default.
 
@@ -176,6 +207,7 @@ Django creates an index on each foreign key by default.
 - `customers.email`, enforced case-insensitively, for example with a unique index on `LOWER(email)`
 - `service_types.code`
 - `service_types.name`
+- `outbox_events.event_id`
 
 `customers.phone_number` is not unique.
 
@@ -185,6 +217,10 @@ Django creates an index on each foreign key by default.
 - `services.status` must be `active` or `suspended`
 - `service_status_history.old_status` must be null, `active`, or `suspended`
 - `service_status_history.new_status` must be `active` or `suspended`
+- `outbox_events.event_type` must be `service.status_changed` in version 1
+- `outbox_events.status` must be `pending` or `published`
+- `outbox_events.published_at` must be null when `status` is `pending`
+- `outbox_events.published_at` must be set when `status` is `published`
 
 ### Recommended indexes
 
@@ -198,8 +234,12 @@ Django creates an index on each foreign key by default.
 - `services (creation_date)`
 - `service_status_history (service_id, changed_at DESC)`
 - `users (role)` if user listing by application role becomes common
+- Unique index on `outbox_events (event_id)`
+- Partial index on pending Outbox rows: `outbox_events (created_at, id) WHERE status = 'pending'`
 
-Do not add indexes for every column. Indexes should support lookup, filter, join, and sort paths used by the APIs.
+The pending-event index supports efficient publisher lookup of unpublished rows in creation order. Combined with `SELECT ... FOR UPDATE SKIP LOCKED`, it allows multiple publishers to claim different pending batches without scanning published history.
+
+Do not add indexes for every column. Indexes should support lookup, filter, join, and sort paths used by the APIs and by the Outbox publisher.
 
 ## Authentication and authorization
 
@@ -211,7 +251,7 @@ Django continues to manage its built-in authentication, groups, and permissions.
 
 `is_staff` and `is_superuser` remain Django flags. They must not be treated as synonyms for Admin, Manager, or Viewer. An application Admin does not have to be a Django superuser.
 
-Customers do not authenticate in the initial version.
+Customers do not authenticate in version 1.
 
 ### Initial authorization assumptions
 
@@ -222,7 +262,7 @@ The following rules are initial product assumptions for the first implementation
 - **Viewer:** read-only access.
 - Customers do not sign in.
 - All authenticated panel users currently operate against the full customer and service directory, according to role.
-- There is no customer-specific assignment model in the initial version.
+- There is no customer-specific assignment model in version 1.
 
 Authorization must be enforced by Django. Frontend checks are not sufficient. Users must not access customer or service data they are not authorized to see.
 
@@ -243,6 +283,8 @@ Deletion is restricted so that business data and audit history are not removed a
 Django `PROTECT` and PostgreSQL `ON DELETE RESTRICT` should be kept aligned. Cascading deletes from customers to services are not allowed.
 
 Do not drop tables or delete business data without explicit approval. Prefer deactivating panel users with `is_active = FALSE` instead of deleting them. Deactivation preserves `service_status_history.changed_by_id`.
+
+Outbox retention is unresolved. This document does not choose how long published Outbox rows are kept, or whether they are deleted.
 
 ## Performance considerations
 
@@ -274,37 +316,106 @@ Use Django `select_related` for foreign-key relationships and `prefetch_related`
 
 Redis may later cache short-lived data such as a customer detail payload, the service-type catalog, or dashboard counts. Cache entries must be invalidated or expired when the underlying Django data changes. Redis must never become the source of truth.
 
+### Outbox publisher lookup
+
+Publishers must look up pending rows through the partial pending index rather than scanning the full Outbox table. Multiple publisher instances claim batches with row locks so they do not process the same pending row at the same time.
+
 ## Audit history
 
 Service status changes are the initial audit requirement.
 
-When a service status changes:
+When a service is created:
 
-1. Update `services.status`.
-2. Insert a `service_status_history` row with old status, new status, `changed_by`, timestamp, and reason.
+1. Insert the `services` row.
+2. Insert a `service_status_history` row with `old_status = null`, the created status, the authenticated panel user, timestamp, and `reason = null`.
 3. Commit both writes in one database transaction.
-4. Do not overwrite previous history rows.
+4. Do not insert an `outbox_events` row. Service creation does not publish `service.status_changed` in version 1.
 
-If the transaction fails, neither the status change nor the history row should remain committed.
+When a service status actually changes:
+
+1. Load the service with `SELECT ... FOR UPDATE`.
+2. Update `services.status` and `updated_at`.
+3. Insert a `service_status_history` row with old status, new status, the authenticated panel user, timestamp, and reason.
+4. Insert an `outbox_events` row with a unique `event_id`, `event_type = service.status_changed`, the event payload, `status = pending`, `created_at`, and `published_at = null`.
+5. Commit the status update, history insert, and Outbox insert in one PostgreSQL transaction.
+6. Do not overwrite previous history rows.
+
+If the transaction fails, the status change, history row, and Outbox row must not remain committed.
+
+If the requested status equals the current status, the request is a no-op. Do not update the service, do not insert history, and do not insert an Outbox record.
+
+API writes must always set `service_status_history.changed_by_id` to the authenticated panel user. The column is nullable only so a later panel-user deletion can preserve the history row.
 
 Deactivating a panel user must preserve history. The history row continues to reference that user.
 
-When RabbitMQ is added later, a status change may also publish an event. The database history remains the audit record. The event is a notification, not a replacement for `service_status_history`.
+The database history remains the audit record. The Outbox event is a notification, not a replacement for `service_status_history`.
+
+## Transactional Outbox
+
+Version 1 uses a Transactional Outbox so a committed status change can be published to RabbitMQ without making the API response wait for broker publication or Go consumption.
+
+### Write rules
+
+- Insert an Outbox record only when a service status actually changes.
+- Do not insert an Outbox record for a no-op status update.
+- Do not insert an Outbox record for service creation in version 1.
+- Version 1 writes only `service.status_changed` events.
+- The status update, history insert, and Outbox insert share one PostgreSQL transaction.
+
+The Django API writes the Outbox row. It does not publish to RabbitMQ on the request path.
+
+### Publication rules
+
+A separate Django `outbox-publisher` process publishes pending records:
+
+1. Claim a batch of pending rows.
+2. Publish each claimed event to RabbitMQ with publisher confirms.
+3. Mark a record `published` and set `published_at` only after broker confirmation.
+4. Retry failed publishing safely. A failed publish leaves the record `pending`.
+
+Multiple publisher instances may run at the same time. Claiming must use PostgreSQL row locking:
+
+```sql
+SELECT ...
+FROM outbox_events
+WHERE status = 'pending'
+ORDER BY created_at, id
+LIMIT 100
+FOR UPDATE SKIP LOCKED;
+```
+
+`LIMIT 100` is only an illustrative example of bounded batch claiming. The actual batch size remains an unresolved implementation setting.
+
+`SKIP LOCKED` lets one publisher skip rows already locked by another publisher. A crashed publisher releases its locks. Unmarked rows remain eligible for retry.
+
+Because a publisher can crash after broker confirmation and before the published mark is committed, the same event can be published more than once. Duplicate publication is possible. Consumers must be idempotent. Go must not store processed event identifiers in Django-owned tables.
+
+Holding database locks during broker I/O must stay bounded. Exact batch size, publish timeout, and retry interval remain unresolved. They must not weaken the confirm-then-mark rule.
+
+RabbitMQ remains messaging infrastructure. PostgreSQL remains the source of truth for business data and for unpublished Outbox records.
 
 ## Future considerations
 
-The following items are future decisions. They are not implemented features and are not part of the initial schema.
+The following items are future decisions. They are not implemented features and are not part of the version 1 schema.
 
 - **Customer-specific access assignments:** restrict some panel users to assigned customers instead of the full directory.
 - **Soft deletion:** mark customers or services as deleted without removing rows.
 - **General audit log:** record create, update, and delete actions beyond service status changes.
-- **Transactional outbox for RabbitMQ:** store outgoing events in PostgreSQL in the same transaction as the business write, then publish them asynchronously.
 
 Any of these changes requires an explicit design decision, documentation updates, and new migrations. Existing migrations must not be edited after they have been applied.
 
+## Unresolved Outbox decisions
+
+These Outbox items remain open. This document does not choose them.
+
+- Outbox retention policy for published records.
+- Publisher batch size, publish timeout, and retry interval.
+- Final `service.status_changed` payload fields. Those belong in `docs/events.md`.
+- Queue names, retry limits, and dead-letter names. Those belong in `docs/events.md`.
+
 ## Open assumptions
 
-These assumptions are accepted for the initial design and should be revisited if product requirements change:
+These assumptions are accepted for the version 1 design and should be revisited if product requirements change:
 
 - Customers do not authenticate.
 - Customer email is unique case-insensitively.
@@ -315,6 +426,8 @@ These assumptions are accepted for the initial design and should be revisited if
 - Viewer access is read-only across customers and services.
 - Manager access includes managing all customers and services.
 - Admin has full application-level management permissions and is not automatically a Django superuser.
-- Surrogate bigint primary keys are sufficient for the initial version.
+- Surrogate bigint primary keys are sufficient for version 1.
 - Business dates use `DATE`; operational timestamps use `TIMESTAMPTZ`.
-- Redis caching, RabbitMQ publishing, and the future items above are not part of the initial database implementation.
+- Redis caching is not part of the version 1 database schema.
+- The Transactional Outbox is part of the version 1 schema. RabbitMQ publication itself remains outside PostgreSQL and is performed by the `outbox-publisher` process.
+- The remaining future items above are not part of the version 1 database implementation.
