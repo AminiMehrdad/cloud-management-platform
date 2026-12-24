@@ -21,19 +21,26 @@ final class App
 
     public function handle(Request $request): Response
     {
+        $corsHeaders = $this->corsHeaders($request);
+
+        if ($request->method === 'OPTIONS') {
+            return Response::noContent($corsHeaders);
+        }
+
         if (!$this->apiKeyIsValid($request)) {
-            return Response::error(401, 'authentication_failed', 'Authentication failed.');
+            return Response::error(401, 'authentication_failed', 'Authentication failed.')
+                ->withHeaders($corsHeaders);
         }
 
         try {
-            return $this->route($request);
+            return $this->route($request)->withHeaders($corsHeaders);
         } catch (DjangoApiException $exception) {
             return Response::error(
                 $exception->status,
                 $exception->errorCode,
                 $exception->getMessage(),
                 $exception->details,
-            );
+            )->withHeaders($corsHeaders);
         }
     }
 
@@ -111,5 +118,23 @@ final class App
         }
 
         return hash_equals($this->config->apiKey, $provided);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function corsHeaders(Request $request): array
+    {
+        $origin = $request->header('origin');
+        if ($origin !== 'http://localhost:8000' && $origin !== 'http://127.0.0.1:8000') {
+            return [];
+        }
+
+        return [
+            'Access-Control-Allow-Origin' => $origin,
+            'Vary' => 'Origin',
+            'Access-Control-Allow-Methods' => 'GET, POST, OPTIONS',
+            'Access-Control-Allow-Headers' => 'Accept, Content-Type, X-API-Key, X-CSRFToken',
+        ];
     }
 }

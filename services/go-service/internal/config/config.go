@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -12,7 +11,9 @@ import (
 type Config struct {
 	Port            string
 	Env             string
-	RabbitMQURL     string
+	DjangoAPIBase   string
+	PanelUsername   string
+	PanelPassword   string
 	ReadyTimeout    time.Duration
 	ReadTimeout     time.Duration
 	WriteTimeout    time.Duration
@@ -34,32 +35,27 @@ func Load() (Config, error) {
 		env = "development"
 	}
 
+	djangoAPIBase := strings.TrimSpace(os.Getenv("GO_DJANGO_API_BASE_URL"))
+	if djangoAPIBase == "" {
+		return Config{}, fmt.Errorf("GO_DJANGO_API_BASE_URL is required")
+	}
+
+	username := strings.TrimSpace(os.Getenv("PANEL_USERNAME"))
+	password := os.Getenv("PANEL_PASSWORD")
+	if username == "" || password == "" {
+		return Config{}, fmt.Errorf("PANEL_USERNAME and PANEL_PASSWORD are required")
+	}
+
 	return Config{
 		Port:            port,
 		Env:             env,
-		RabbitMQURL:     strings.TrimSpace(os.Getenv("GO_SERVICE_RABBITMQ_URL")),
+		DjangoAPIBase:   djangoAPIBase,
+		PanelUsername:   username,
+		PanelPassword:   password,
 		ReadyTimeout:    time.Second,
 		ReadTimeout:     5 * time.Second,
 		WriteTimeout:    5 * time.Second,
 		IdleTimeout:     30 * time.Second,
 		ShutdownTimeout: 5 * time.Second,
 	}, nil
-}
-
-func RabbitMQAddress(rawURL string) (string, error) {
-	if rawURL == "" {
-		return "", fmt.Errorf("rabbitmq url is empty")
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return "", fmt.Errorf("rabbitmq url is invalid")
-	}
-	host := parsed.Host
-	if host == "" {
-		return "", fmt.Errorf("rabbitmq url is invalid")
-	}
-	if parsed.Port() == "" {
-		host = parsed.Hostname() + ":5672"
-	}
-	return host, nil
 }

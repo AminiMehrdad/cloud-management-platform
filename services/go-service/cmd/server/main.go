@@ -10,10 +10,8 @@ import (
 	"syscall"
 
 	"cloud-management-platform/go-service/internal/config"
-	"cloud-management-platform/go-service/internal/events"
-	"cloud-management-platform/go-service/internal/health"
+	"cloud-management-platform/go-service/internal/django"
 	"cloud-management-platform/go-service/internal/httpserver"
-	"cloud-management-platform/go-service/internal/status"
 )
 
 func main() {
@@ -24,11 +22,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	store := status.NewStore()
-	handler := httpserver.New(
-		health.NewRabbitMQChecker(cfg.RabbitMQURL, cfg.ReadyTimeout),
-		store,
-	)
+	client, err := django.NewClient(cfg.DjangoAPIBase, cfg.PanelUsername, cfg.PanelPassword, cfg.ReadTimeout)
+	if err != nil {
+		logger.Error("invalid django client", "error", err.Error())
+		os.Exit(1)
+	}
+
+	handler := httpserver.New(client, client)
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,
 		Handler:      handler,
@@ -39,9 +39,6 @@ func main() {
 
 	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	consumer := events.NewConsumer(cfg.RabbitMQURL, store, logger)
-	go consumer.Run(stopCtx)
 
 	go func() {
 		logger.Info("go service started", "port", cfg.Port, "env", cfg.Env)

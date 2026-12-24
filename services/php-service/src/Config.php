@@ -36,8 +36,8 @@ final class Config
         return new self(
             env: self::optionalEnv('PHP_SERVICE_ENV', 'development'),
             djangoBaseUrl: $baseUrl,
-            djangoUsername: self::requiredEnv('PHP_DJANGO_USERNAME'),
-            djangoPassword: self::requiredEnv('PHP_DJANGO_PASSWORD'),
+            djangoUsername: self::requiredEnvAny(['PANEL_USERNAME', 'PHP_DJANGO_USERNAME']),
+            djangoPassword: self::requiredEnvAny(['PANEL_PASSWORD', 'PHP_DJANGO_PASSWORD']),
             apiKey: self::requiredEnv('PHP_SERVICE_API_KEY'),
             httpTimeoutSeconds: $timeout,
             tokenStorePath: $tokenStorePath,
@@ -70,6 +70,21 @@ final class Config
         }
 
         return $value;
+    }
+
+    /**
+     * @param list<string> $names
+     */
+    private static function requiredEnvAny(array $names): string
+    {
+        foreach ($names as $name) {
+            $value = getenv($name);
+            if ($value !== false && trim($value) !== '') {
+                return $value;
+            }
+        }
+
+        throw new RuntimeException($names[0] . ' is required.');
     }
 
     private static function optionalEnv(string $name, string $default): string

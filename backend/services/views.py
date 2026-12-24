@@ -1,12 +1,14 @@
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.views import APIView
 
 from common.cache import cache_get, cache_set, service_detail_key, service_types_key
 from common.pagination import StandardPagination
 from common.permissions import ReadOnlyOrAdminManager
 from common.query import parse_bool, parse_ordering
+from common.schema import PAGE_PARAMETERS, ErrorResponseSerializer, paginated_response
 from services.models import Service, ServiceStatus, ServiceStatusHistory, ServiceType
 from services.operations import change_service_status, create_service
 from services.serializers import (
@@ -49,6 +51,13 @@ def filter_services(queryset, request, allow_customer_filter: bool = True):
 class ServiceTypeListView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        parameters=[
+            *PAGE_PARAMETERS,
+            OpenApiParameter("is_active", bool, OpenApiParameter.QUERY, required=False),
+        ],
+        responses={200: paginated_response("PaginatedServiceTypeList", ServiceTypeSerializer)},
+    )
     def get(self, request):
         is_active = parse_bool(request.query_params.get("is_active"), True)
         cached = cache_get(service_types_key(is_active))
@@ -64,6 +73,18 @@ class ServiceTypeListView(APIView):
 class ServiceListCreateView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        operation_id="service_list",
+        parameters=[
+            *PAGE_PARAMETERS,
+            OpenApiParameter("status", str, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("service_type_id", int, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("customer_id", int, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("search", str, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("ordering", str, OpenApiParameter.QUERY, required=False),
+        ],
+        responses={200: paginated_response("PaginatedServiceList", ServiceSerializer)},
+    )
     def get(self, request):
         queryset = Service.objects.select_related("customer", "service_type")
         queryset = filter_services(queryset, request)
@@ -71,6 +92,14 @@ class ServiceListCreateView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(ServiceSerializer(page, many=True).data)
 
+    @extend_schema(
+        request=ServiceCreateSerializer,
+        responses={
+            201: ServiceSerializer,
+            400: ErrorResponseSerializer,
+            404: ErrorResponseSerializer,
+        },
+    )
     def post(self, request):
         serializer = ServiceCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -82,6 +111,10 @@ class ServiceListCreateView(APIView):
 class ServiceDetailView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        operation_id="service_retrieve",
+        responses={200: ServiceSerializer, 404: ErrorResponseSerializer},
+    )
     def get(self, request, service_id: int):
         cached = cache_get(service_detail_key(service_id))
         if cached is not None:
@@ -98,6 +131,14 @@ class ServiceDetailView(APIView):
 class ServiceStatusView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        request=ServiceStatusChangeSerializer,
+        responses={
+            200: ServiceSerializer,
+            400: ErrorResponseSerializer,
+            404: ErrorResponseSerializer,
+        },
+    )
     def post(self, request, service_id: int):
         serializer = ServiceStatusChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -114,6 +155,16 @@ class ServiceStatusView(APIView):
 class ServiceStatusHistoryView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        parameters=PAGE_PARAMETERS,
+        responses={
+            200: paginated_response(
+                "PaginatedServiceStatusHistory",
+                ServiceStatusHistorySerializer,
+            ),
+            404: ErrorResponseSerializer,
+        },
+    )
     def get(self, request, service_id: int):
         if not Service.objects.filter(pk=service_id).exists():
             raise NotFound()

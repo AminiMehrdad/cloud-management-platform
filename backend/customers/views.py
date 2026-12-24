@@ -3,6 +3,7 @@ from django.db.models import Q
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.views import APIView
 
 from common.cache import (
@@ -15,6 +16,7 @@ from common.exceptions import ConflictError
 from common.pagination import StandardPagination
 from common.permissions import ReadOnlyOrAdminManager
 from common.query import parse_ordering
+from common.schema import PAGE_PARAMETERS, ErrorResponseSerializer, paginated_response
 from customers.models import Customer
 from customers.serializers import CustomerSerializer
 from services.models import Service
@@ -48,6 +50,16 @@ def _duplicate_email_error() -> ConflictError:
 class CustomerListCreateView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        operation_id="customer_list",
+        parameters=[
+            *PAGE_PARAMETERS,
+            OpenApiParameter("search", str, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("email", str, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("ordering", str, OpenApiParameter.QUERY, required=False),
+        ],
+        responses={200: paginated_response("PaginatedCustomerList", CustomerSerializer)},
+    )
     def get(self, request):
         queryset = Customer.objects.all()
         search = request.query_params.get("search")
@@ -74,6 +86,14 @@ class CustomerListCreateView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(CustomerSerializer(page, many=True).data)
 
+    @extend_schema(
+        request=CustomerSerializer,
+        responses={
+            201: CustomerSerializer,
+            400: ErrorResponseSerializer,
+            409: ErrorResponseSerializer,
+        },
+    )
     def post(self, request):
         serializer = CustomerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -96,6 +116,10 @@ class CustomerDetailView(APIView):
         except Customer.DoesNotExist as exc:
             raise NotFound() from exc
 
+    @extend_schema(
+        operation_id="customer_retrieve",
+        responses={200: CustomerSerializer, 404: ErrorResponseSerializer},
+    )
     def get(self, request, customer_id: int):
         cached = cache_get(customer_detail_key(customer_id))
         if cached is not None:
@@ -104,6 +128,15 @@ class CustomerDetailView(APIView):
         cache_set(customer_detail_key(customer_id), payload)
         return Response(payload)
 
+    @extend_schema(
+        request=CustomerSerializer,
+        responses={
+            200: CustomerSerializer,
+            400: ErrorResponseSerializer,
+            404: ErrorResponseSerializer,
+            409: ErrorResponseSerializer,
+        },
+    )
     def patch(self, request, customer_id: int):
         customer = self.get_object(customer_id)
         if not any(field in request.data for field in CUSTOMER_FIELDS):
@@ -126,6 +159,13 @@ class CustomerDetailView(APIView):
             raise _duplicate_email_error() from exc
         return Response(CustomerSerializer(customer).data)
 
+    @extend_schema(
+        responses={
+            204: None,
+            404: ErrorResponseSerializer,
+            409: ErrorResponseSerializer,
+        }
+    )
     def delete(self, request, customer_id: int):
         with transaction.atomic():
             try:
@@ -146,6 +186,19 @@ class CustomerDetailView(APIView):
 class CustomerServiceListView(APIView):
     permission_classes = [ReadOnlyOrAdminManager]
 
+    @extend_schema(
+        parameters=[
+            *PAGE_PARAMETERS,
+            OpenApiParameter("status", str, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("service_type_id", int, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("search", str, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter("ordering", str, OpenApiParameter.QUERY, required=False),
+        ],
+        responses={
+            200: paginated_response("PaginatedCustomerServiceList", ServiceSerializer),
+            404: ErrorResponseSerializer,
+        },
+    )
     def get(self, request, customer_id: int):
         if not Customer.objects.filter(pk=customer_id).exists():
             raise NotFound()

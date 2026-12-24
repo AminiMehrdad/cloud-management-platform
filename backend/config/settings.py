@@ -52,6 +52,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
     "accounts",
     "customers",
     "services",
@@ -74,7 +76,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -130,14 +132,6 @@ if DJANGO_ENV == "production" and REFRESH_COOKIE_INSECURE:
     )
 REFRESH_COOKIE_SECURE = not REFRESH_COOKIE_INSECURE
 
-RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "").strip()
-OUTBOX_EXCHANGE_NAME = os.environ.get("OUTBOX_EXCHANGE_NAME", "services.events")
-OUTBOX_QUEUE_NAME = os.environ.get("OUTBOX_QUEUE_NAME", "service.status_changed")
-OUTBOX_ROUTING_KEY = os.environ.get("OUTBOX_ROUTING_KEY", "service.status_changed")
-OUTBOX_DLX_NAME = os.environ.get("OUTBOX_DLX_NAME", "services.events.dlx")
-OUTBOX_DLQ_NAME = os.environ.get("OUTBOX_DLQ_NAME", "service.status_changed.dlq")
-OUTBOX_BATCH_SIZE = int(os.environ.get("OUTBOX_BATCH_SIZE", "100"))
-
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()
 try:
     CACHE_TTL_SECONDS = int(os.environ.get("CACHE_TTL_SECONDS", "60"))
@@ -184,6 +178,30 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "common.pagination.StandardPagination",
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
     "UNAUTHENTICATED_USER": None,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Cloud Management Platform API",
+    "DESCRIPTION": "Customer and service management APIs.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_AUTHENTICATION": [],
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "SWAGGER_UI_SETTINGS": {
+        "deepLinking": True,
+        "urls": [
+            {"url": "/api/schema/", "name": "Django"},
+            {"url": "/api/docs/php.yaml", "name": "PHP"},
+            {"url": "/api/docs/go.yaml", "name": "Go Health"},
+        ],
+        "urls.primaryName": "Django",
+    },
+    "REDOC_DIST": "SIDECAR",
+    "ENUM_NAME_OVERRIDES": {
+        "ServiceStatusEnum": "services.models.ServiceStatus",
+    },
 }
 
 CORS_ALLOW_CREDENTIALS = True

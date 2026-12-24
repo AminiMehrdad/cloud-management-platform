@@ -23,7 +23,7 @@ PostgreSQL stores panel users, customers, and services. Django is the only appli
 | `name` | |
 | `service_type_id` | VPS, Cloud Server, and similar types |
 | `status` | `active` or `suspended` |
-| `event_version` | Incremental version included in status-change events |
+| `event_version` | Incremental counter updated on each real status change |
 | `customer_id` | Owner customer |
 | `creation_date` | |
 
@@ -31,7 +31,7 @@ Supporting tables:
 
 - `service_types` — lookup values for service type
 - `service_status_history` — record of status changes
-- `outbox_events` — pending and published status-change events
+- `outbox_events` — unused leftover table from the previous event publisher
 - `users` and refresh-token tables — panel login
 
 Redis is a cache only. It is not a source of Customer or Service records.

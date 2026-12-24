@@ -10,7 +10,7 @@ Follow `AGENTS.md` as the source of truth for architecture, data ownership, secu
 ## Architecture
 
 - Keep Django as the owner of Customer and Service business logic and PostgreSQL data.
-- Use REST for synchronous service communication and RabbitMQ for asynchronous status-change events.
+- Use REST for synchronous service communication.
 - Do not invent new services, databases, brokers, or frameworks beyond the documented stack.
 - Prefer the simplest maintainable solution that satisfies the current request.
 

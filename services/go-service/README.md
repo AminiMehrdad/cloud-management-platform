@@ -1,35 +1,41 @@
 # Go Service
 
-Independent health API and RabbitMQ consumer for cloud service status.
+Independent health API that reads cloud service status from Django.
 
-This service does not connect to Django-owned PostgreSQL tables. Status values stay in memory in one process.
+This service does not connect to Django-owned PostgreSQL tables. It signs in to Django and reads `GET /api/v1/services/{id}/`.
+
+## OpenAPI
+
+The endpoint list is in `openapi.yaml`. Swagger at `http://localhost:8000/api/docs/` can show this definition from the dropdown.
+
+## Authentication
+
+These endpoints currently require no caller API key or token. Go signs in to Django with `PANEL_USERNAME` and `PANEL_PASSWORD` only when it needs to read service status or check Django readiness.
 
 ## Endpoints
 
 - `GET /health/live/` returns `{"status":"ok"}`.
-- `GET /health/ready/` checks RabbitMQ connectivity.
+- `GET /health/ready/` checks Django health.
 - `GET /health/` returns `{"status":"healthy"}`.
-- `GET /health/?service_id=125` returns the last consumed status, or `unknown` if this process has not received an event for that service:
+- `GET /health/?service_id=125` returns the current Django status for that service:
 
 ```json
 {
   "status": "healthy",
   "service_id": 125,
-  "service_status": "unknown"
+  "service_status": "active"
 }
 ```
 
-Invalid `service_id` values return `400`.
-
-## Events
-
-The consumer reads `service.status_changed` from a durable queue. Duplicate `event_id` values and older `version` values are ignored. Invalid messages are rejected to the dead-letter queue.
+Invalid `service_id` values return `400`. A missing service returns `404`.
 
 ## Run
 
 ```bash
 cd services/go-service
-export GO_SERVICE_RABBITMQ_URL='amqp://guest:guest@localhost:5672/'
+export GO_DJANGO_API_BASE_URL='http://localhost:8000/api/v1'
+export PANEL_USERNAME='your-panel-username'
+export PANEL_PASSWORD='your-panel-password'
 go run ./cmd/server
 ```
 

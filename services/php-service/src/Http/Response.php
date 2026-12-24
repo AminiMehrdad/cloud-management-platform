@@ -7,11 +7,13 @@ namespace PhpService\Http;
 final class Response
 {
     /**
-     * @param array<string, mixed> $payload
+     * @param array<string, mixed>|null $payload
+     * @param array<string, string> $headers
      */
     public function __construct(
         public readonly int $status,
-        public readonly array $payload,
+        public readonly ?array $payload,
+        public readonly array $headers = [],
     ) {
     }
 
@@ -37,9 +39,30 @@ final class Response
         ]);
     }
 
+    /**
+     * @param array<string, string> $headers
+     */
+    public function withHeaders(array $headers): self
+    {
+        return new self($this->status, $this->payload, [...$this->headers, ...$headers]);
+    }
+
+    public static function noContent(array $headers = []): self
+    {
+        return new self(204, null, $headers);
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
+        foreach ($this->headers as $name => $value) {
+            header($name . ': ' . $value);
+        }
+
+        if ($this->payload === null) {
+            return;
+        }
+
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode($this->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }

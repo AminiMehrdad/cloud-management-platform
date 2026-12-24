@@ -1,0 +1,100 @@
+openapi: 3.0.3
+info:
+  title: PHP Customer Service API
+  version: 1.0.0
+  description: PHP API that reads customers and changes service status through Django. Click Authorize and enter only the PHP_SERVICE_API_KEY value, then Apply credentials.
+servers:
+  - url: http://localhost:8082
+paths:
+  /customers/{customer_id}/:
+    get:
+      summary: Get one customer
+      security:
+        - apiKey: []
+      parameters:
+        - in: path
+          name: customer_id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Customer found
+        "400":
+          description: Invalid customer ID
+        "401":
+          description: Missing or invalid API key
+        "404":
+          description: Customer not found
+  /customers/{customer_id}/services/:
+    get:
+      summary: List services for one customer
+      security:
+        - apiKey: []
+      parameters:
+        - in: path
+          name: customer_id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: page_size
+          schema:
+            type: integer
+            maximum: 50
+      responses:
+        "200":
+          description: Service list
+        "400":
+          description: Invalid input
+        "401":
+          description: Missing or invalid API key
+        "404":
+          description: Customer not found
+  /services/{service_id}/status/:
+    post:
+      summary: Change service status
+      security:
+        - apiKey: []
+      parameters:
+        - in: path
+          name: service_id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [active, suspended]
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Status updated
+        "400":
+          description: Invalid input
+        "401":
+          description: Missing or invalid API key
+        "404":
+          description: Service not found
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
