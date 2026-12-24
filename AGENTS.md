@@ -10,7 +10,6 @@ Technology stack:
 - Backend: Python + Django REST Framework
 - Database: PostgreSQL
 - Cache: Redis
-- Message broker: RabbitMQ
 - Additional service: Go
 - Additional service: PHP
 - Development and deployment: Docker
@@ -50,7 +49,6 @@ It is responsible for:
 - Input validation
 - Database operations
 - Redis cache invalidation
-- Publishing status-change events through the Outbox
 
 ### React Frontend
 React is responsible for:
@@ -64,7 +62,7 @@ React is responsible for:
 Go is an independent service responsible for:
 - `GET /health/`
 - Optional `service_id` status as defined in `services/go-service/README.md`
-- Consuming RabbitMQ `service.status_changed` events
+- Reading current service status from Django HTTP APIs
 
 ### PHP Service
 PHP is an additional service that communicates with Django through HTTP APIs.
@@ -76,13 +74,11 @@ Do not duplicate Django business logic in PHP.
 - PostgreSQL is the source of truth.
 - Django owns Customer and Service business data.
 - Redis is used for caching and temporary data, not as the primary database.
-- RabbitMQ is used for asynchronous messaging, not as a replacement for PostgreSQL.
 - Go and PHP must not independently modify Django-owned business tables.
 
 ## 5. Architecture Rules
 
 - Use REST APIs for synchronous request/response communication.
-- Use RabbitMQ for asynchronous status-change events.
 - Keep architecture notes in `docs/architecture.md` and database notes in `docs/database.md`.
 - Do not change an API contract without checking its consumers.
 - Use database transactions for related database operations.

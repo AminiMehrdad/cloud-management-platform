@@ -1,0 +1,41 @@
+openapi: 3.0.3
+info:
+  title: Go Health API
+  version: 1.0.0
+  description: Health checks only. This service does not create customers or change service status. GET /health/ reports process health. With service_id it reads the current Django status. These endpoints currently require no caller API key or token.
+servers:
+  - url: http://localhost:8081
+paths:
+  /health/:
+    get:
+      summary: Service health and optional service status
+      parameters:
+        - in: query
+          name: service_id
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Health payload, with service status when service_id is present
+        "400":
+          description: Invalid service_id
+        "404":
+          description: Service not found
+        "502":
+          description: Django API unavailable
+  /health/live/:
+    get:
+      summary: Liveness
+      responses:
+        "200":
+          description: Process is running
+  /health/ready/:
+    get:
+      summary: Readiness
+      responses:
+        "200":
+          description: Django is reachable
+        "503":
+          description: Django is unavailable

@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,9 +25,24 @@ from accounts.jwt import (
     revoke_family,
 )
 from accounts.models import RefreshToken, RefreshTokenFamily
-from accounts.serializers import LoginSerializer, RefreshSerializer, UserSerializer
+from accounts.serializers import (
+    LoginResponseSerializer,
+    LoginSerializer,
+    RefreshResponseSerializer,
+    RefreshSerializer,
+    UserSerializer,
+)
 from common.csrf import enforce_csrf
 from common.permissions import IsPanelUser
+from common.schema import ErrorResponseSerializer
+
+TOKEN_DELIVERY_HEADER = OpenApiParameter(
+    name="X-Token-Delivery",
+    location=OpenApiParameter.HEADER,
+    required=True,
+    type=str,
+    enum=["cookie", "body"],
+)
 
 
 def _auth_error() -> None:
@@ -41,6 +57,12 @@ class LoginView(APIView):
     authentication_classes = [BearerChallengeAuthentication]
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        auth=[],
+        parameters=[TOKEN_DELIVERY_HEADER],
+        request=LoginSerializer,
+        responses={200: LoginResponseSerializer, 400: ErrorResponseSerializer, 401: ErrorResponseSerializer},
+    )
     def post(self, request):
         mode = require_token_delivery(request)
         serializer = LoginSerializer(data=request.data)
@@ -75,6 +97,12 @@ class RefreshView(APIView):
     authentication_classes = [BearerChallengeAuthentication]
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        auth=[],
+        parameters=[TOKEN_DELIVERY_HEADER],
+        request=RefreshSerializer,
+        responses={200: RefreshResponseSerializer, 400: ErrorResponseSerializer, 401: ErrorResponseSerializer},
+    )
     def post(self, request):
         mode = require_token_delivery(request)
         raw_token = _read_refresh_token(request, mode)
@@ -122,6 +150,11 @@ class RefreshView(APIView):
 class LogoutView(APIView):
     permission_classes = [IsPanelUser]
 
+    @extend_schema(
+        parameters=[TOKEN_DELIVERY_HEADER],
+        request=RefreshSerializer,
+        responses={204: None, 400: ErrorResponseSerializer, 401: ErrorResponseSerializer},
+    )
     def post(self, request):
         mode = require_token_delivery(request)
         raw_token = _read_refresh_token(request, mode)
@@ -148,6 +181,7 @@ class LogoutView(APIView):
 class MeView(APIView):
     permission_classes = [IsPanelUser]
 
+    @extend_schema(responses={200: UserSerializer, 401: ErrorResponseSerializer})
     def get(self, request):
         return Response(UserSerializer(request.user).data)
 

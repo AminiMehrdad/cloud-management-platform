@@ -1,12 +1,9 @@
-from unittest.mock import MagicMock, patch
-
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from accounts.models import UserRole
 from customers.models import Customer
 from services.models import OutboxEvent, Service, ServiceStatusHistory, ServiceType
-from services.publisher import publish_pending_batch
 
 User = get_user_model()
 
@@ -50,7 +47,7 @@ class ServiceApiTests(APITestCase):
         self.assertEqual(ServiceStatusHistory.objects.filter(service_id=service_id).count(), 1)
         self.assertEqual(OutboxEvent.objects.count(), 0)
 
-    def test_status_change_writes_history_and_outbox(self) -> None:
+    def test_status_change_writes_history_without_outbox(self) -> None:
         service = Service.objects.create(
             name="sara-vps-01",
             customer=self.customer,
@@ -66,11 +63,7 @@ class ServiceApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "suspended")
         self.assertEqual(ServiceStatusHistory.objects.filter(service=service).count(), 1)
-        event = OutboxEvent.objects.get()
-        self.assertEqual(event.status, "pending")
-        self.assertEqual(event.payload["event_id"], str(event.event_id))
-        self.assertEqual(event.payload["version"], 1)
-        self.assertEqual(event.payload["service_id"], service.id)
+        self.assertEqual(OutboxEvent.objects.count(), 0)
         service.refresh_from_db()
         self.assertEqual(service.event_version, 1)
 
@@ -80,8 +73,9 @@ class ServiceApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(second.status_code, 200)
-        versions = list(OutboxEvent.objects.order_by("id").values_list("payload__version", flat=True))
-        self.assertEqual(versions, [1, 2])
+        self.assertEqual(OutboxEvent.objects.count(), 0)
+        service.refresh_from_db()
+        self.assertEqual(service.event_version, 2)
 
     def test_noop_status_update_writes_nothing(self) -> None:
         service = Service.objects.create(
@@ -152,58 +146,3 @@ class ServiceApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 404)
-
-    def test_publisher_marks_published_only_after_confirm(self) -> None:
-        event = OutboxEvent.objects.create(
-            event_type="service.status_changed",
-            payload={"event_id": "11111111-1111-1111-1111-111111111111", "service_id": 1, "version": 1},
-        )
-        channel = MagicMock()
-        connection = MagicMock()
-        connection.channel.return_value = channel
-        with patch("services.publisher._connect", return_value=connection):
-            published = publish_pending_batch()
-        self.assertEqual(published, 1)
-        channel.confirm_delivery.assert_called_once()
-        channel.basic_publish.assert_called_once()
-        publish_kwargs = channel.basic_publish.call_args.kwargs
-        self.assertTrue(publish_kwargs["mandatory"])
-        self.assertEqual(publish_kwargs["properties"].delivery_mode, 2)
-        event.refresh_from_db()
-        self.assertEqual(event.status, OutboxEvent.Status.PUBLISHED)
-        self.assertIsNotNone(event.published_at)
-
-    def test_publisher_declares_and_binds_topology_before_publish(self) -> None:
-        OutboxEvent.objects.create(
-            event_type="service.status_changed",
-            payload={"event_id": "11111111-1111-1111-1111-111111111111", "service_id": 1, "version": 1},
-        )
-        channel = MagicMock()
-        connection = MagicMock()
-        connection.channel.return_value = channel
-        with patch("services.publisher._connect", return_value=connection):
-            publish_pending_batch()
-        declared = [call.kwargs.get("queue") or call.args[0] for call in channel.queue_declare.call_args_list]
-        self.assertIn("service.status_changed", declared)
-        self.assertIn("service.status_changed.dlq", declared)
-        channel.queue_bind.assert_called()
-        self.assertLess(
-            channel.method_calls.index(next(call for call in channel.method_calls if call[0] == "queue_bind")),
-            channel.method_calls.index(next(call for call in channel.method_calls if call[0] == "basic_publish")),
-        )
-
-    def test_publisher_leaves_pending_when_publish_fails(self) -> None:
-        event = OutboxEvent.objects.create(
-            event_type="service.status_changed",
-            payload={"event_id": "11111111-1111-1111-1111-111111111111", "service_id": 1, "version": 1},
-        )
-        channel = MagicMock()
-        channel.basic_publish.side_effect = RuntimeError("broker unavailable")
-        connection = MagicMock()
-        connection.channel.return_value = channel
-        with patch("services.publisher._connect", return_value=connection):
-            with self.assertRaises(RuntimeError):
-                publish_pending_batch()
-        event.refresh_from_db()
-        self.assertEqual(event.status, OutboxEvent.Status.PENDING)
-        self.assertIsNone(event.published_at)

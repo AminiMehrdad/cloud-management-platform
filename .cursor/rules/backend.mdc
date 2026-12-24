@@ -22,16 +22,14 @@ Apply these conventions only to files under `backend/`, including Django applica
 - Create a new migration for schema changes. Never edit an applied migration.
 - Explain potentially destructive migrations and do not drop tables or delete data without explicit approval.
 
-## JWT, Redis, APIs, and events
+## JWT, Redis, and APIs
 
 - Django owns authentication and token issuance.
 - Configure JWT signing and verification explicitly. Keep signing keys on the backend.
 - Use Redis only for cache and temporary data. Invalidate cache entries with `transaction.on_commit` after the underlying Django data changes.
 - Validate all external input. Return consistent error responses without leaking internals.
-- Write Outbox records in the same transaction as a real status change.
-- Mark Outbox records published only after RabbitMQ confirm.
 
 ## Testing
 
-- Add or update tests for models, serializers, permissions, API validation, cache behavior, and Outbox publishing affected by the change.
+- Add or update tests for models, serializers, permissions, API validation, and cache behavior affected by the change.
 - Run the relevant Django tests after implementation and report any tests that could not be executed.

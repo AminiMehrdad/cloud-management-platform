@@ -4,7 +4,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from common.cache import invalidate_service_cache
 from customers.models import Customer
-from services.models import OutboxEvent, Service, ServiceStatusHistory, ServiceType
+from services.models import Service, ServiceStatusHistory, ServiceType
 
 
 def create_service(*, user, data: dict) -> Service:
@@ -52,7 +52,7 @@ def change_service_status(*, user, service_id: int, new_status: str, reason: str
         service.status = new_status
         service.event_version += 1
         service.save(update_fields=["status", "event_version", "updated_at"])
-        history = ServiceStatusHistory.objects.create(
+        ServiceStatusHistory.objects.create(
             service=service,
             old_status=old_status,
             new_status=new_status,
@@ -60,22 +60,5 @@ def change_service_status(*, user, service_id: int, new_status: str, reason: str
             changed_at=timezone.now(),
             reason=reason or None,
         )
-        event = OutboxEvent.objects.create(
-            event_type="service.status_changed",
-            payload={},
-        )
-        event.payload = {
-            "event_id": str(event.event_id),
-            "event_type": "service.status_changed",
-            "version": service.event_version,
-            "occurred_at": history.changed_at.isoformat().replace("+00:00", "Z"),
-            "service_id": service.id,
-            "customer_id": service.customer_id,
-            "old_status": old_status,
-            "new_status": new_status,
-            "changed_by_id": user.id,
-            "reason": history.reason,
-        }
-        event.save(update_fields=["payload"])
         transaction.on_commit(lambda: invalidate_service_cache(service.id))
     return service

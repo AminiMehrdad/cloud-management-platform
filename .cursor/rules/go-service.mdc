@@ -1,5 +1,5 @@
 ---
-description: Go service organization, HTTP, RabbitMQ, and testing conventions
+description: Go service organization, HTTP, Django API reads, and testing conventions
 globs: services/go-service/**/*.go
 alwaysApply: false
 ---
@@ -11,23 +11,21 @@ Apply these conventions only to Go service source files.
 ## Project organization
 
 - Keep the Go service independent. Do not import Django, PHP, or frontend code.
-- Separate HTTP handlers, event handling, and in-memory status data from configuration.
+- Separate HTTP handlers, Django API access, and configuration.
 - Load configuration from environment variables. Do not hard-code credentials.
 
 ## HTTP, context, and shutdown
 
 - Keep the health API small: `GET /health/` and optional `service_id`.
-- Handle process signals and shut down the HTTP server and consumer gracefully.
+- Handle process signals and shut down the HTTP server gracefully.
 
-## Logging, messaging, and errors
+## Logging and errors
 
 - Use structured logs. Do not log secrets, tokens, or personal data.
-- Consume RabbitMQ `service.status_changed` events, ignore duplicate or stale versions, and ack only after the in-memory store is updated.
-- Send invalid messages to the dead-letter queue.
-- Reconnect automatically after a broker disconnect.
+- Read current service status from Django HTTP APIs.
 - Do not read or write Django-owned Customer or Service tables.
 
 ## Tests
 
-- Write Go tests for handlers, duplicate and stale events, and configuration loading.
+- Write Go tests for handlers, Django status reads, and configuration loading.
 - Run the relevant Go tests after implementation and report any tests that could not be executed.

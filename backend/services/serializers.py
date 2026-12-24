@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from customers.models import Customer
@@ -63,6 +64,7 @@ class ServiceStatusHistorySerializer(serializers.ModelSerializer):
         model = ServiceStatusHistory
         fields = ("id", "old_status", "new_status", "changed_at", "reason", "changed_by")
 
+    @extend_schema_field(HistoryActorSerializer(allow_null=True))
     def get_changed_by(self, obj: ServiceStatusHistory):
         if obj.changed_by is None:
             return None

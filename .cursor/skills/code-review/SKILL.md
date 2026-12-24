@@ -49,7 +49,7 @@ Review Progress:
 ### 3. Check architecture and service boundaries
 
 - Confirm each changed file belongs in the correct service directory.
-- Confirm synchronous communication uses documented REST APIs and asynchronous status events use RabbitMQ.
+- Confirm synchronous communication uses documented REST APIs.
 - If an API contract changed, check the service code and identify affected consumers.
 - Flag new services, databases, brokers, or frameworks that are not in the documented stack.
 
@@ -57,7 +57,7 @@ Review Progress:
 
 - Confirm Django remains the owner of Customer and Service business data.
 - Flag Go, PHP, or frontend code that reads or writes Django-owned tables or duplicates Django business logic.
-- Confirm Redis is used only for cache or temporary data, and RabbitMQ is not treated as the source of truth.
+- Confirm Redis is used only for cache or temporary data.
 
 ### 5. Check authentication and authorization
 

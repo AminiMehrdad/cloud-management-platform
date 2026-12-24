@@ -30,6 +30,43 @@ final class AppTest extends TestCase
         $this->assertSame('authentication_failed', $response->payload['error']['code']);
     }
 
+    public function testSwaggerOriginReceivesCorsHeaders(): void
+    {
+        $response = $this->app(new FakeHttpClient())->handle(new Request(
+            method: 'GET',
+            path: '/customers/101/',
+            query: [],
+            headers: ['origin' => 'http://localhost:8000'],
+            body: '',
+        ));
+
+        $this->assertSame(401, $response->status);
+        $this->assertSame('http://localhost:8000', $response->headers['Access-Control-Allow-Origin']);
+    }
+
+    public function testOptionsPreflightDoesNotRequireApiKey(): void
+    {
+        $response = $this->app(new FakeHttpClient())->handle(new Request(
+            method: 'OPTIONS',
+            path: '/services/501/status/',
+            query: [],
+            headers: [
+                'origin' => 'http://localhost:8000',
+                'access-control-request-headers' => 'x-api-key,content-type',
+            ],
+            body: '',
+        ));
+
+        $this->assertSame(204, $response->status);
+        $this->assertNull($response->payload);
+        $this->assertSame('http://localhost:8000', $response->headers['Access-Control-Allow-Origin']);
+        $this->assertSame('GET, POST, OPTIONS', $response->headers['Access-Control-Allow-Methods']);
+        $this->assertSame(
+            'Accept, Content-Type, X-API-Key, X-CSRFToken',
+            $response->headers['Access-Control-Allow-Headers'],
+        );
+    }
+
     public function testSqlInjectionCustomerIdIsRejectedBeforeDjangoCall(): void
     {
         $http = new FakeHttpClient();

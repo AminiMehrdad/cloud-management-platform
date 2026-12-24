@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"cloud-management-platform/go-service/internal/status"
+	"cloud-management-platform/go-service/internal/django"
 )
 
 type stubChecker struct {
@@ -18,8 +18,17 @@ func (s stubChecker) Ready(context.Context) bool {
 	return s.ready
 }
 
+type stubReader struct {
+	status string
+	err    error
+}
+
+func (s stubReader) ServiceStatus(context.Context, int) (string, error) {
+	return s.status, s.err
+}
+
 func TestLiveHealth(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewStore())
+	handler := New(stubChecker{ready: true}, stubReader{status: "active"})
 	request := httptest.NewRequest(http.MethodGet, "/health/live/", nil)
 	recorder := httptest.NewRecorder()
 
@@ -32,7 +41,7 @@ func TestLiveHealth(t *testing.T) {
 }
 
 func TestReadyHealthUnavailable(t *testing.T) {
-	handler := New(stubChecker{ready: false}, status.NewStore())
+	handler := New(stubChecker{ready: false}, stubReader{status: "active"})
 	request := httptest.NewRequest(http.MethodGet, "/health/ready/", nil)
 	recorder := httptest.NewRecorder()
 
@@ -45,7 +54,7 @@ func TestReadyHealthUnavailable(t *testing.T) {
 }
 
 func TestHealthWithoutServiceID(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewStore())
+	handler := New(stubChecker{ready: true}, stubReader{status: "active"})
 	request := httptest.NewRequest(http.MethodGet, "/health/", nil)
 	recorder := httptest.NewRecorder()
 
@@ -57,30 +66,8 @@ func TestHealthWithoutServiceID(t *testing.T) {
 	assertStatus(t, recorder, "healthy")
 }
 
-func TestHealthReturnsUnknownBeforeAnyEvent(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewStore())
-	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=125", nil)
-	recorder := httptest.NewRecorder()
-
-	handler.ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", recorder.Code)
-	}
-
-	var payload map[string]any
-	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
-		t.Fatal(err)
-	}
-	if payload["service_status"] != "unknown" {
-		t.Fatalf("expected unknown, got %v", payload["service_status"])
-	}
-}
-
-func TestHealthReturnsStatusAfterEvent(t *testing.T) {
-	store := status.NewStore()
-	store.Apply(125, "e1", 1, "active")
-	handler := New(stubChecker{ready: true}, store)
+func TestHealthReturnsDjangoStatus(t *testing.T) {
+	handler := New(stubChecker{ready: true}, stubReader{status: "suspended"})
 	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=125", nil)
 	recorder := httptest.NewRecorder()
 
@@ -100,13 +87,25 @@ func TestHealthReturnsStatusAfterEvent(t *testing.T) {
 	if payload["service_id"] != float64(125) {
 		t.Fatalf("unexpected service_id: %v", payload["service_id"])
 	}
-	if payload["service_status"] != "active" {
+	if payload["service_status"] != "suspended" {
 		t.Fatalf("unexpected service_status: %v", payload["service_status"])
 	}
 }
 
+func TestHealthReturnsNotFound(t *testing.T) {
+	handler := New(stubChecker{ready: true}, stubReader{err: django.ErrNotFound})
+	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=125", nil)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", recorder.Code)
+	}
+}
+
 func TestHealthRejectsInvalidServiceID(t *testing.T) {
-	handler := New(stubChecker{ready: true}, status.NewStore())
+	handler := New(stubChecker{ready: true}, stubReader{status: "active"})
 	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=abc", nil)
 	recorder := httptest.NewRecorder()
 
@@ -114,6 +113,38 @@ func TestHealthRejectsInvalidServiceID(t *testing.T) {
 
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", recorder.Code)
+	}
+}
+
+func TestSwaggerOriginReceivesCorsHeaders(t *testing.T) {
+	handler := New(stubChecker{ready: true}, stubReader{status: "active"})
+	request := httptest.NewRequest(http.MethodGet, "/health/?service_id=125", nil)
+	request.Header.Set("Origin", "http://localhost:8000")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", recorder.Code)
+	}
+	if recorder.Header().Get("Access-Control-Allow-Origin") != "http://localhost:8000" {
+		t.Fatalf("missing CORS origin header: %q", recorder.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+func TestOptionsPreflightAllowsSwaggerOrigin(t *testing.T) {
+	handler := New(stubChecker{ready: true}, stubReader{status: "active"})
+	request := httptest.NewRequest(http.MethodOptions, "/health/", nil)
+	request.Header.Set("Origin", "http://localhost:8000")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", recorder.Code)
+	}
+	if recorder.Header().Get("Access-Control-Allow-Origin") != "http://localhost:8000" {
+		t.Fatalf("missing CORS origin header: %q", recorder.Header().Get("Access-Control-Allow-Origin"))
 	}
 }
 
