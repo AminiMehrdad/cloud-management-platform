@@ -68,15 +68,67 @@ Open Swagger after the stack is up:
 
 http://localhost:8000/api/docs/
 
-Use the definition dropdown to switch between Django, PHP, and Go Health.
+One Swagger page shows three definitions. Use the dropdown at the top:
 
-Go Health is only the health API. It does not create customers or change service status.
+| Definition | Schema URL | Server used by Try it out |
+|---|---|---|
+| Django | `/api/schema/` | `http://localhost:8000` |
+| PHP | `/api/docs/php.yaml` | `http://localhost:8082` |
+| Go Health | `/api/docs/go.yaml` | `http://localhost:8081` |
 
-For Django, call `POST /api/v1/auth/login/` with header `X-Token-Delivery: body`, then click Authorize and paste the access token.
+The source files for PHP and Go are `services/php-service/openapi.yaml` and `services/go-service/openapi.yaml`. Django serves those files so Swagger can load them from port `8000`.
 
-For PHP, click Authorize, paste only the `PHP_SERVICE_API_KEY` value, click Apply credentials, then Close.
+### Django
 
-PHP and Go OpenAPI files remain in `services/php-service/openapi.yaml` and `services/go-service/openapi.yaml`.
+Select **Django**. The page lists the existing panel APIs:
+
+- `POST /api/v1/auth/login/`
+- `POST /api/v1/auth/refresh/`
+- `POST /api/v1/auth/logout/`
+- `GET /api/v1/auth/me/`
+- `GET` and `POST /api/v1/customers/`
+- `GET`, `PATCH`, and `DELETE /api/v1/customers/{customer_id}/`
+- `GET /api/v1/customers/{customer_id}/services/`
+- `GET /api/v1/service-types/`
+- `GET` and `POST /api/v1/services/`
+- `GET /api/v1/services/{service_id}/`
+- `POST /api/v1/services/{service_id}/status/`
+- `GET /api/v1/services/{service_id}/status-history/`
+- `GET /health/live/`
+
+Customer and service APIs need a panel token. Log in first:
+
+1. Open `POST /api/v1/auth/login/`.
+2. Set header `X-Token-Delivery` to `body`.
+3. Send `username` and `password` from `.env`.
+4. Copy `access_token` from the response.
+5. Click **Authorize**, paste only the token value, then **Authorize** and **Close**.
+
+Refresh and logout also require `X-Token-Delivery: body` when you send the refresh token in JSON. Login and refresh do not need Authorize.
+
+### PHP
+
+Select **PHP**. Every PHP endpoint requires header `X-API-Key`.
+
+1. Click **Authorize**.
+2. Paste only the `PHP_SERVICE_API_KEY` value from `.env`.
+3. Click **Apply credentials**, then **Close**.
+4. Open a path, click **Try it out**, then **Execute**.
+
+Do not paste a Django access token here. PHP uses its own API key. After the key is accepted, PHP signs in to Django with `PANEL_USERNAME` and `PANEL_PASSWORD`.
+
+`POST /services/{service_id}/status/` changes status. Use `{"status":"active"}` or `{"status":"suspended"}`. A missing or invalid key returns `401`.
+
+### Go Health
+
+Select **Go Health**. This definition is only the health API. It does not create customers or change service status.
+
+- `GET /health/live/` reports that the process is running.
+- `GET /health/ready/` checks that Django is reachable.
+- `GET /health/` reports process health.
+- `GET /health/?service_id=` reads the current Django status of that service.
+
+These Go endpoints currently require no caller API key or token, so Authorize is not used.
 
 ## Check Go and PHP
 
@@ -109,9 +161,10 @@ Do not commit `.env` files or real passwords. Database, Redis, panel login, PHP 
 
 ## Documentation
 
+- `ARCHITECTURE.md`
 - `docs/architecture.md`
 - `docs/database.md`
-- Swagger for Django, PHP, and Go: `/api/docs/`
+- Swagger for Django, PHP, and Go Health: http://localhost:8000/api/docs/
 - `docs/performance-100k.md`
 - `services/go-service/README.md`
 - `services/php-service/README.md`

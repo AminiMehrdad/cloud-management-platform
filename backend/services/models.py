@@ -1,5 +1,3 @@
-import uuid
-
 from django.conf import settings
 from django.db import models
 
@@ -97,44 +95,4 @@ class ServiceStatusHistory(models.Model):
         ]
         indexes = [
             models.Index(fields=["service", "-changed_at"], name="history_service_changed_idx"),
-        ]
-
-
-class OutboxEvent(models.Model):
-    class Status(models.TextChoices):
-        PENDING = "pending", "Pending"
-        PUBLISHED = "published", "Published"
-
-    event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    event_type = models.CharField(max_length=100)
-    payload = models.JSONField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
-    created_at = models.DateTimeField(auto_now_add=True)
-    published_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        db_table = "outbox_events"
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(event_type="service.status_changed"),
-                name="outbox_event_type_valid",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(status__in=["pending", "published"]),
-                name="outbox_status_valid",
-            ),
-            models.CheckConstraint(
-                condition=(
-                    models.Q(status="pending", published_at__isnull=True)
-                    | models.Q(status="published", published_at__isnull=False)
-                ),
-                name="outbox_published_at_matches_status",
-            ),
-        ]
-        indexes = [
-            models.Index(
-                fields=["created_at", "id"],
-                name="outbox_pending_idx",
-                condition=models.Q(status="pending"),
-            )
         ]

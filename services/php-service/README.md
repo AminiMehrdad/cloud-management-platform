@@ -42,7 +42,16 @@ php -S 127.0.0.1:8082 -t public public/router.php
 
 ## OpenAPI
 
-The endpoint list is in `openapi.yaml`. Swagger at `http://localhost:8000/api/docs/` can show this definition from the dropdown.
+The endpoint list is in `openapi.yaml`. After the stack is up, open Swagger at `http://localhost:8000/api/docs/` and select **PHP**. Django serves this file at `http://localhost:8000/api/docs/php.yaml`.
+
+Every PHP path in Swagger needs the API key:
+
+1. Click **Authorize**.
+2. Paste only the `PHP_SERVICE_API_KEY` value.
+3. Click **Apply credentials**, then **Close**.
+4. Use **Try it out** on the selected path.
+
+A Django access token is not used on this definition.
 
 ## API
 

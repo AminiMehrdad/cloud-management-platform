@@ -3,7 +3,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import UserRole
 from customers.models import Customer
-from services.models import OutboxEvent, Service, ServiceStatusHistory, ServiceType
+from services.models import Service, ServiceStatusHistory, ServiceType
 
 User = get_user_model()
 
@@ -31,7 +31,7 @@ class ServiceApiTests(APITestCase):
         )
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['access_token']}")
 
-    def test_create_service_writes_history_without_outbox(self) -> None:
+    def test_create_service_writes_history(self) -> None:
         response = self.client.post(
             "/api/v1/services/",
             {
@@ -45,9 +45,8 @@ class ServiceApiTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         service_id = response.json()["id"]
         self.assertEqual(ServiceStatusHistory.objects.filter(service_id=service_id).count(), 1)
-        self.assertEqual(OutboxEvent.objects.count(), 0)
 
-    def test_status_change_writes_history_without_outbox(self) -> None:
+    def test_status_change_writes_history(self) -> None:
         service = Service.objects.create(
             name="sara-vps-01",
             customer=self.customer,
@@ -63,7 +62,6 @@ class ServiceApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "suspended")
         self.assertEqual(ServiceStatusHistory.objects.filter(service=service).count(), 1)
-        self.assertEqual(OutboxEvent.objects.count(), 0)
         service.refresh_from_db()
         self.assertEqual(service.event_version, 1)
 
@@ -73,7 +71,6 @@ class ServiceApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(second.status_code, 200)
-        self.assertEqual(OutboxEvent.objects.count(), 0)
         service.refresh_from_db()
         self.assertEqual(service.event_version, 2)
 
@@ -92,7 +89,6 @@ class ServiceApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(ServiceStatusHistory.objects.count(), 0)
-        self.assertEqual(OutboxEvent.objects.count(), 0)
 
     def test_inactive_service_type_returns_400(self) -> None:
         service_type = ServiceType.objects.get(code="vps")

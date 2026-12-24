@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 from accounts.models import UserRole
 from common.cache import customer_detail_key, service_detail_key, service_types_key
 from customers.models import Customer
-from services.models import OutboxEvent, Service, ServiceType
+from services.models import Service, ServiceType
 from services.operations import change_service_status
 
 User = get_user_model()
@@ -110,7 +110,7 @@ class CacheApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["email"], "sara.nouri@example.com")
 
-    def test_rolled_back_status_change_keeps_cache_and_skips_outbox(self) -> None:
+    def test_rolled_back_status_change_keeps_cache(self) -> None:
         service = Service.objects.create(
             name="sara-vps-01",
             customer=self.customer,
@@ -134,6 +134,5 @@ class CacheApiTests(APITestCase):
         service.refresh_from_db()
         self.assertEqual(service.status, "active")
         self.assertEqual(service.event_version, 0)
-        self.assertEqual(OutboxEvent.objects.count(), 0)
         cached = self.client.get(f"/api/v1/services/{service.id}/")
         self.assertEqual(cached.json()["status"], "active")

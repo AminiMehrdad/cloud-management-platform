@@ -6,7 +6,9 @@ This service does not connect to Django-owned PostgreSQL tables. It signs in to 
 
 ## OpenAPI
 
-The endpoint list is in `openapi.yaml`. Swagger at `http://localhost:8000/api/docs/` can show this definition from the dropdown.
+The endpoint list is in `openapi.yaml`. After the stack is up, open Swagger at `http://localhost:8000/api/docs/` and select **Go Health**. Django serves this file at `http://localhost:8000/api/docs/go.yaml`.
+
+This definition is only the health API. It does not create customers or change service status. These endpoints currently require no caller API key or token, so Swagger Authorize is not used.
 
 ## Authentication
 

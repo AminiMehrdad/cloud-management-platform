@@ -7,7 +7,7 @@ This project is a customer and cloud-service management panel.
 | Component | Role |
 |---|---|
 | React frontend | User interface for customers and services |
-| Django REST API | Business logic, authentication, validation, PostgreSQL access, and Swagger docs at `/api/docs/` for Django, PHP, and Go |
+| Django REST API | Business logic, authentication, validation, PostgreSQL access, and Swagger docs at `/api/docs/` |
 | PostgreSQL | Source of truth for customers and services |
 | Redis | Short-lived cache for customer details, service details, and the service-type catalog |
 | Go service | Health API that reads current service status from Django |
@@ -68,7 +68,21 @@ Go health endpoints currently require no caller key or token:
 
 Go does not expose customer writes or status changes.
 
-Swagger at `/api/docs/` can switch between the Django, PHP, and Go Health definitions. Go Health is only the health API. PHP and Go OpenAPI files are `services/php-service/openapi.yaml` and `services/go-service/openapi.yaml`. Django serves those files at `/api/docs/php.yaml` and `/api/docs/go.yaml`.
+## API documentation
+
+Django serves one Swagger UI at `/api/docs/`. The dropdown switches among three definitions:
+
+| Definition | Schema | What it documents |
+|---|---|---|
+| Django | `/api/schema/` | Panel auth, customers, services, and Django liveness |
+| PHP | `/api/docs/php.yaml` | PHP customer reads and service status changes |
+| Go Health | `/api/docs/go.yaml` | Go health and optional current service status |
+
+PHP and Go OpenAPI files are `services/php-service/openapi.yaml` and `services/go-service/openapi.yaml`. Django serves those files at `/api/docs/php.yaml` and `/api/docs/go.yaml`. Swagger itself does not replace service authentication: Django still needs a panel JWT, PHP still needs `X-API-Key`, and Go health currently stays open.
+
+Go Health is only the health API. It does not create customers or change service status.
+
+Swagger Try it out sends PHP and Go requests from the browser on `http://localhost:8000`. PHP and Go allow that origin so the page can read the responses.
 
 ## Slow API requests
 
@@ -81,6 +95,8 @@ Swagger at `/api/docs/` can switch between the Django, PHP, and Go Health defini
 
 ## Related documents
 
+- `ARCHITECTURE.md`
 - `docs/database.md`
 - `docs/performance-100k.md`
 - `README.md`
+- Swagger: `http://localhost:8000/api/docs/`
